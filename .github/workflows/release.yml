@@ -3,11 +3,6 @@ name: Release
 on:
   push:
     branches: [main]
-  workflow_call:
-    inputs:
-      artifact_only:
-        type: boolean
-        default: true
   workflow_dispatch:
     inputs:
       artifact_only:
@@ -23,116 +18,15 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  build:
+  package:
     if: github.repository == 'mikumifa/HyperEars' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    timeout-minutes: 35
-    outputs:
-      version: ${{ steps.plan.outputs.version }}
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-
-      - name: Skip published versions and prepare notes
-        id: plan
-        env:
-          GH_TOKEN: ${{ github.token }}
-          ARTIFACT_ONLY: ${{ inputs.artifact_only }}
-        run: |
-          set -euo pipefail
-          version=$(sed -nE 's/^[[:space:]]*versionName = "([^"]+)"$/\1/p' system-module/build.gradle.kts)
-          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+([-+][A-Za-z0-9.-]+)?$ ]]
-          if [[ "$ARTIFACT_ONLY" != true ]]; then
-            tags=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[] | select(.draft == false) | .tag_name')
-            if grep -Fxq "v$version" <<< "$tags"; then
-              echo "v$version already published. Skipping."
-              exit 0
-            fi
-          fi
-          mkdir bundle
-          awk -v heading="## [$version]" '
-            index($0, heading) == 1 { found=1; next }
-            found && /^## / { exit }
-            found { print }
-          ' CHANGELOG.md > bundle/notes.md
-          grep -q '[^[:space:]]' bundle/notes.md
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-
-      - uses: gradle/actions/wrapper-validation@v6
-        if: steps.plan.outputs.version
-      - uses: actions/setup-java@v6.3.0
-        if: steps.plan.outputs.version
-        with:
-          distribution: temurin
-          java-version: "17"
-      - uses: gradle/actions/setup-gradle@v6
-        if: steps.plan.outputs.version
-
-      - name: Test, lint and build without signing credentials
-        if: steps.plan.outputs.version
-        run: |
-          ./gradlew --no-daemon testDebugUnitTest :protocol-test:assembleDebug :system-module:lintRelease :system-module:assembleRelease
-          cp system-module/build/outputs/apk/release/system-module-release-unsigned.apk bundle/unsigned.apk
-
-      - uses: actions/upload-artifact@v7
-        if: steps.plan.outputs.version
-        with:
-          name: unsigned-${{ github.run_id }}
-          path: bundle/
-          if-no-files-found: error
-          retention-days: 1
-          compression-level: 0
-
-  sign:
-    needs: build
-    if: needs.build.outputs.version != ''
-    environment: personal-release
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    env:
-      VERSION: ${{ needs.build.outputs.version }}
-    steps:
-      - uses: actions/download-artifact@v8
-        with:
-          name: unsigned-${{ github.run_id }}
-          path: bundle
-      - name: Sign APK and verify personal certificate
-        shell: bash
-        env:
-          KEYSTORE_B64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
-          STORE_PASS: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
-        run: |
-          set -euo pipefail
-          umask 077
-          test -n "$KEYSTORE_B64" && test -n "$STORE_PASS" || exit 1
-          key=$(mktemp "$RUNNER_TEMP/hyperears.XXXXXX")
-          trap 'rm -f "$key"' EXIT
-          printf '%s' "$KEYSTORE_B64" | base64 -d > "$key"
-          unset KEYSTORE_B64
-          signer=$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)
-          test -x "$signer"
-          mkdir signed
-          apk="HyperEars-v${VERSION/+/-}.apk"
-          "$signer" sign --ks "$key" --ks-pass env:STORE_PASS --key-pass env:STORE_PASS \
-            --v4-signing-enabled false --out "signed/$apk" bundle/unsigned.apk
-          unset STORE_PASS
-          cd signed
-          cert=$("$signer" verify --print-certs "$apk" | awk '/certificate SHA-256 digest:/ { print $NF }')
-          test "$cert" = 9ae02ceada938c275a85bf0570156ba4e82ed48b2422346aba9d3a0ed2555cc5
-          sha256sum "$apk" > "$apk.sha256"
-          cp ../bundle/notes.md .
-      - uses: actions/upload-artifact@v7
-        with:
-          name: signed-${{ github.run_id }}
-          path: signed/
-          if-no-files-found: error
-          compression-level: 0
-          retention-days: 14
+    uses: ./.github/workflows/signed-build.yml
+    with:
+      prepare_release: ${{ !inputs.artifact_only }}
 
   publish:
-    needs: [build, sign]
-    if: needs.build.outputs.version != '' && !inputs.artifact_only
+    needs: package
+    if: needs.package.outputs.version != '' && !inputs.artifact_only
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -146,7 +40,7 @@ jobs:
         working-directory: signed
         env:
           GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ needs.build.outputs.version }}
+          VERSION: ${{ needs.package.outputs.version }}
         run: |
           set -euo pipefail
           apk="HyperEars-v${VERSION/+/-}.apk"
