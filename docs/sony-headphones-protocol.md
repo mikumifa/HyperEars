@@ -113,6 +113,16 @@ A2DP / HFP，仅使用 Sony RFCOMM v2。沿用 Sony | Sound Connect（`com.sony.
 卡片实测显示 76% 整机电量。曾出现点击后回到关闭的情形。佩戴并按耳机按键切到通透后，
 在卡片中依次切换降噪、关闭、通透，选中状态逐次一致。尚未复核厂商 App 退避恢复。
 
+## 手机端空间音频
+
+个人版 `4.1.0+sony.7` 在 MiLink 18.2.5.0.2611242004 使用 HyperOS 手机音效和
+Android Spatializer。未增加 Sony 私有协议命令。WH-1000XM6 作为唯一媒体输出时，
+实测「沉浸声」和「关闭」的选中状态随手机音效变化。打开沉浸声后手机报告追踪器可用。
+选择「头部追踪」并播放 48 kHz、5.1 声道的静音 PCM，系统报告一个活动音轨，
+实际模式多次为 `HEAD_TRACKING_MODE_RELATIVE_WORLD`，期间也短暂返回
+`HEAD_TRACKING_MODE_DISABLED`。该测试只确认系统进入追踪模式，未验证方向精度或主观听感。
+H9 II 在非当前输出时可见两项置灰控件，未验证实际音效切换。
+
 ## 证据与限制
 
 协议帧依据公开协议文档、SonyHeadphonesClient 和 Gadgetbridge 的可互操作行为独立

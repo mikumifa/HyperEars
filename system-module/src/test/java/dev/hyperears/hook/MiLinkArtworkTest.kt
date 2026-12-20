@@ -6,6 +6,7 @@ import dev.hyperears.integration.EarbudAdapterRegistry
 import dev.hyperears.integration.EarbudIdentity
 import dev.hyperears.integration.EarbudState
 import dev.hyperears.integration.NoiseMode
+import dev.hyperears.integration.SonyAdapterRegistry
 import dev.hyperears.integration.SonyMiLinkPresentationIds
 import dev.hyperears.integration.SystemProfileState
 import dev.hyperears.integration.standardIntegrationProjection
@@ -29,6 +30,15 @@ class MiLinkArtworkTest {
     private val h9 = connected("INZONE H9 II", "0A")
     private val xm6 = connected("WH-1000XM6", "0B")
     private val states = listOf(h9, xm6)
+
+    @Test
+    fun trackerCandidateRequiresExactWhXm6() {
+        val adapter = requireNotNull(xm6.adapter)
+        assertTrue(SonyAdapterRegistry.hasHeadTrackerCandidate(adapter))
+        assertFalse(SonyAdapterRegistry.hasHeadTrackerCandidate(adapter.copy(resolution = AdapterResolution.FAMILY_MATCH)))
+        assertFalse(SonyAdapterRegistry.hasHeadTrackerCandidate(requireNotNull(h9.adapter)))
+        assertFalse(SonyAdapterRegistry.hasHeadTrackerCandidate(requireNotNull(connected("WF-1000XM6", "0C").adapter)))
+    }
 
     @Test
     fun addressTakesPriorityOverTitleForTwoConnectedHeadsets() {

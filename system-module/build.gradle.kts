@@ -26,8 +26,8 @@ android {
         applicationId = "dev.hyperears"
         minSdk = 35
         targetSdk = 36
-        versionCode = 41006
-        versionName = "4.1.0+sony.6"
+        versionCode = 41007
+        versionName = "4.1.0+sony.7"
     }
 
     signingConfigs {

@@ -9,6 +9,13 @@ import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.widget.SeekBar
 
+private val media by lazy { AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).build() }
+
+internal fun AudioManager.soleMediaOutput(address: String): AudioDeviceInfo? =
+    getAudioDevicesForAttributes(media).singleOrNull()?.takeIf {
+        it.type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP && it.address.equals(address, ignoreCase = true)
+    }
+
 /** Only the active media output may change STREAM_MUSIC from a media-only card. */
 internal class MiLinkMediaVolume(
     private val bar: SeekBar,
@@ -17,7 +24,6 @@ internal class MiLinkMediaVolume(
 ) : SeekBar.OnSeekBarChangeListener {
     private val context = bar.context
     private val audio = requireNotNull(context.getSystemService(AudioManager::class.java))
-    private val media = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).build()
     private val stream = AudioManager.STREAM_MUSIC
     private var tracking = false
     private var registered = false
@@ -25,12 +31,7 @@ internal class MiLinkMediaVolume(
         override fun onReceive(context: Context, intent: Intent) = refresh()
     }
 
-    private fun routedHere(): Boolean {
-        if (!active() || audio.isVolumeFixed) return false
-        val output = audio.getAudioDevicesForAttributes(media).singleOrNull() ?: return false
-        return output.type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP &&
-            output.address.equals(address, ignoreCase = true)
-    }
+    private fun routedHere(): Boolean = active() && !audio.isVolumeFixed && audio.soleMediaOutput(address) != null
 
     fun bind() {
         registered = runCatching {

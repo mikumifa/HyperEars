@@ -55,6 +55,7 @@ internal data class SonyAdapterConfig(
     val exactName: Boolean = false,
     val artwork: HeadsetArtwork? = null,
     val mediaShortcut: Boolean = false,
+    val androidHeadTracker: Boolean = false,
     val miLinkPresentationId: MiLinkCardPresentationId? = null,
     val resolution: AdapterResolution = AdapterResolution.EXACT_MATCH,
 ) {
@@ -155,6 +156,7 @@ object SonyAdapterRegistry {
             displayName = "Sony WH-1000XM6",
             artwork = HeadsetArtwork(HeadsetArtworkId("headset_sony_wh_1000xm6")),
             mediaShortcut = true,
+            androidHeadTracker = true,
             miLinkPresentationId = SonyMiLinkPresentationIds.HEADPHONES,
             nameMarkers = setOf("wh1000xm6", "sonywh1000xm6"),
             exactName = true,
@@ -218,6 +220,11 @@ object SonyAdapterRegistry {
     fun supportsMediaShortcut(adapter: AdapterSnapshot): Boolean =
         adapter.resolution == AdapterResolution.EXACT_MATCH && adapter.capabilities.audioHandoff &&
             modelConfigs.any { it.id == adapter.id && it.mediaShortcut }
+
+    /** Candidates observed as Android TYPE_HEAD_TRACKER. Spatializer must confirm the active device. */
+    fun hasHeadTrackerCandidate(adapter: AdapterSnapshot): Boolean =
+        adapter.resolution == AdapterResolution.EXACT_MATCH &&
+            modelConfigs.any { it.id == adapter.id && it.androidHeadTracker }
 
     private val modelFactories: List<() -> EarbudAdapter> = modelConfigs.map { configuration ->
         { SonyModelAdapter(configuration) }

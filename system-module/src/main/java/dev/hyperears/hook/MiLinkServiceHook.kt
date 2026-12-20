@@ -282,9 +282,8 @@ internal class MiLinkServiceHook : HookContext() {
                     sendControl(request, address)
                 },
             )
-            hookAfter(
-                findHeadsetDetailBindMethod(),
-            ) {
+            val detailBind = findHeadsetDetailBindMethod()
+            hookAfter(detailBind) {
                 if (ModuleRuntimeGate.paused) return@hookAfter
                 val root = instance as? View ?: return@hookAfter
                 val serviceInfo = args.firstOrNull()
@@ -301,6 +300,16 @@ internal class MiLinkServiceHook : HookContext() {
                 )
             }
             headsetDetailExtension = extension
+            // MiLink recalculates the panel height from this flag after every effect update.
+            runCatching {
+                val visible = detailBind.declaringClass.getMethod("setMiAudioEffectVisible", Boolean::class.javaPrimitiveType)
+                module.hook(visible).intercept { chain ->
+                    val root = chain.thisObject as? View
+                    val reserve = root != null && !ModuleRuntimeGate.paused &&
+                        MiLinkSpatialAudio.showFallback(root, chain.args[0] == true)
+                    if (reserve) chain.proceed(arrayOf(true)) else chain.proceed()
+                }
+            }.onFailure { ModuleLog.debug("MiLinkUi", "optional spatial height unavailable") }
             hookBluetoothCard(extension)
             ModuleLog.debug("MiLink", "headset detail extension installed")
         }.onFailure {

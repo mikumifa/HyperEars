@@ -91,10 +91,22 @@ internal object SonyHeadphonesCardAdapter : MiLinkCardAdapter {
             view.visibility = View.VISIBLE
             controls.addView(view)
         }
-        controls.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
-            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
-        val extra = controls.measuredHeight
-        if (extra <= 0 || height + extra > root.resources.displayMetrics.heightPixels) return null
+        fun measureControls(): Int {
+            controls.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+            return controls.measuredHeight
+        }
+        val limit = root.resources.displayMetrics.heightPixels - height
+        val base = measureControls()
+        if (base <= 0 || base > limit) return null
+        val spatial = MiLinkSpatialAudio.create(root, address, env.stateProvider, template)?.takeIf {
+            controls.addView(it.section)
+            if (measureControls() <= limit) true else {
+                controls.removeView(it.section)
+                false
+            }
+        }
+        val extra = if (spatial == null) base else controls.measuredHeight
         val audio = MiLinkMediaVolume(slider, address) { env.stateProvider(address).sessionActive }
         (battery.parent as ViewGroup).removeView(battery)
         header.addView(battery)
@@ -103,6 +115,7 @@ internal object SonyHeadphonesCardAdapter : MiLinkCardAdapter {
         val expanded = height + extra
         root.layoutParams = root.layoutParams.apply { this.height = expanded }
         audio.bind()
+        spatial?.bind(root)
         return object : MiLinkCardBinding {
             override val panelHeight: Int = expanded
             override fun render(state: EarbudState) {
@@ -115,10 +128,12 @@ internal object SonyHeadphonesCardAdapter : MiLinkCardAdapter {
                     if (button.isSelected != (state.noiseMode == mode)) button.isSelected = state.noiseMode == mode
                 }
                 audio.refresh()
+                spatial?.refresh()
             }
 
             override fun unbind() {
                 audio.unbind()
+                spatial?.unbind(root)
                 container.removeView(controls)
                 header.removeView(battery)
                 root.layoutParams = root.layoutParams.apply { this.height = height }
@@ -168,12 +183,22 @@ internal object SonyHeadphonesCardAdapter : MiLinkCardAdapter {
         row.addView(header, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         row.addView(button, edge, edge)
         parent.addView(row, index, originalParams)
+        val settings = root.findMiLinkView("headset_more_settings")
+        val content = settings?.parent as? LinearLayout
+        val spatial = if (content?.orientation == LinearLayout.VERTICAL) {
+            MiLinkSpatialAudio.create(root, address, env.stateProvider)?.also {
+                content.addView(it.section, content.indexOfChild(settings))
+                it.bind(root)
+            }
+        } else null
         return object : MiLinkCardBinding {
             override fun render(state: EarbudState) {
                 button.isEnabled = state.sessionActive && state.address.equals(address, ignoreCase = true)
+                spatial?.refresh()
             }
 
             override fun unbind() {
+                spatial?.unbind(root)
                 if (row.parent !== parent || header.parent !== row) return
                 row.removeView(header)
                 parent.removeView(row)
