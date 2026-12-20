@@ -48,6 +48,8 @@ internal data class SonyAdapterConfig(
     val batteryKinds: List<SonyBatteryKind>,
     val ambientDialect: SonyAmbientDialect,
     val preferServiceV2: Boolean = false,
+    /** Headsets verified with v2 single-battery reports and a fixed ambient frame layout. */
+    val v2HeadphonesOnly: Boolean = false,
     /** Model-confirmed init retries triggered only by a pre-handshake device command. */
     val preHandshakeInitRetryLimit: Int = 0,
     val exactName: Boolean = false,
@@ -56,6 +58,10 @@ internal data class SonyAdapterConfig(
 ) {
     init {
         require(preHandshakeInitRetryLimit in 0..2)
+        if (v2HeadphonesOnly) {
+            require(formFactor == HeadsetFormFactor.HEADPHONES && batteryKinds == listOf(SonyBatteryKind.SINGLE))
+            require(ambientDialect == SonyAmbientDialect.EXTENDED || ambientDialect == SonyAmbientDialect.MODERN)
+        }
     }
 }
 
@@ -67,6 +73,7 @@ private val inzoneH9II = SonyAdapterConfig(
     formFactor = HeadsetFormFactor.HEADPHONES,
     batteryKinds = listOf(SonyBatteryKind.SINGLE),
     ambientDialect = SonyAmbientDialect.EXTENDED,
+    v2HeadphonesOnly = true,
 )
 
 /**
@@ -97,7 +104,7 @@ open class SonyProtocolFamilyAdapter internal constructor(
     final override val supportedNoiseModes: Set<NoiseMode> = emptySet()
     final override val resolution: AdapterResolution = configuration.resolution
     final override val transports: List<EarbudTransportSpec> = when {
-        configuration == inzoneH9II -> listOf(SONY_V2_ENDPOINT)
+        configuration.v2HeadphonesOnly -> listOf(SONY_V2_ENDPOINT)
         configuration.preferServiceV2 -> SONY_V2_FIRST_TRANSPORTS
         else -> SONY_V1_FIRST_TRANSPORTS
     }
@@ -137,7 +144,16 @@ object SonyAdapterRegistry {
             preHandshakeInitRetryLimit = 1,
         ),
         sonyHeadphones("wh-1000xm5", "Sony WH-1000XM5", "wh1000xm5", ambient = SonyAmbientDialect.STANDARD),
-        sonyHeadphones("wh-1000xm6", "Sony WH-1000XM6", "wh1000xm6", ambient = SonyAmbientDialect.STANDARD),
+        SonyAdapterConfig(
+            id = "sony-wh-1000xm6",
+            displayName = "Sony WH-1000XM6",
+            nameMarkers = setOf("wh1000xm6", "sonywh1000xm6"),
+            exactName = true,
+            formFactor = HeadsetFormFactor.HEADPHONES,
+            batteryKinds = listOf(SonyBatteryKind.SINGLE),
+            ambientDialect = SonyAmbientDialect.MODERN,
+            v2HeadphonesOnly = true,
+        ),
         sonyHeadphones("wh-ch720n", "Sony WH-CH720N", "whch720n", ambient = SonyAmbientDialect.STANDARD),
         sonyHeadphones(
             id = "wh-ult900n",
@@ -290,7 +306,7 @@ private class SonyHeadphonesProtocolSession(
     private var awaitingAck = false
     private var preHandshakeInitRetryCount = 0
     private var battery = EarbudBattery()
-    private var inzoneAmbientReport: ByteArray? = null
+    private var headphonesAmbientReport: ByteArray? = null
 
     @Synchronized
     override fun initialReadCommands(): List<ByteArray> {
@@ -345,7 +361,7 @@ private class SonyHeadphonesProtocolSession(
         if (payload.isEmpty()) return emptyList()
         if (payload[0] == INIT_REPLY && version == null) {
             version = when {
-                payload.size == 4 && configuration != inzoneH9II -> Version.V1
+                payload.size == 4 && !configuration.v2HeadphonesOnly -> Version.V1
                 payload.size == 8 -> Version.V2
                 else -> return listOf(ProtocolEvent.HandshakeRejected)
             }
@@ -419,7 +435,7 @@ private class SonyHeadphonesProtocolSession(
         val activeVersion = version ?: return
         if (mode !in supportedModes(configuration.ambientDialect)) return
         val payload = when {
-            configuration == inzoneH9II -> encodeInzoneAmbient(mode) ?: return
+            configuration.v2HeadphonesOnly -> encodeHeadphonesAmbient(mode) ?: return
             activeVersion == Version.V1 -> encodeAmbientV1(mode)
             else -> encodeAmbientV2(mode)
         }
@@ -427,6 +443,14 @@ private class SonyHeadphonesProtocolSession(
             type = SonyHeadphonesWireCodec.MessageType.COMMAND_1,
             payload = payload,
         )
+        // WH-1000XM6 can echo a requested mode in 0x69 even when 0x67 still reports OFF.
+        // Let the existing ACK queue issue one authoritative read after this write.
+        if (configuration.v2HeadphonesOnly && configuration.ambientDialect == SonyAmbientDialect.MODERN) {
+            pendingRequests += Request(
+                type = SonyHeadphonesWireCodec.MessageType.COMMAND_1,
+                payload = byteArrayOf(AMBIENT_GET, MODERN_AMBIENT_SUBTYPE),
+            )
+        }
     }
 
     private fun scheduleNextRequest() {
@@ -462,7 +486,7 @@ private class SonyHeadphonesProtocolSession(
         }
         if (!validCode || payload.size < 4) return null
         val kind = decodeBatteryKind(version, payload[1].toInt() and 0xFF) ?: return null
-        if (configuration == inzoneH9II &&
+        if (configuration.v2HeadphonesOnly &&
             (kind != SonyBatteryKind.SINGLE || payload.size != 4 ||
                 payload[2].toInt() !in 0..100 || payload[3].toInt() !in 0..1)
         ) return null
@@ -520,11 +544,12 @@ private class SonyHeadphonesProtocolSession(
     private fun parseAmbientV2(payload: ByteArray): NoiseMode? {
         if (payload.size < 6) return null
         val subtype = payload[1].toInt() and 0xFF
-        if (configuration == inzoneH9II) {
-            if (payload.size != 7 || payload[1] != ambientSubtype(Version.V2) ||
+        if (configuration.v2HeadphonesOnly) {
+            val expectedSize = if (configuration.ambientDialect == SonyAmbientDialect.MODERN) 9 else 7
+            if (payload.size != expectedSize || payload[1] != ambientSubtype(Version.V2) ||
                 (2..5).any { payload[it].toInt() !in 0..1 } || payload[6].toInt() !in 0..20
             ) return null
-            inzoneAmbientReport = payload
+            headphonesAmbientReport = payload
             return when {
                 payload[3].toInt() == 0 -> NoiseMode.OFF
                 payload[4].toInt() == 0 -> NoiseMode.ANC
@@ -558,17 +583,21 @@ private class SonyHeadphonesProtocolSession(
         return if (payload[4].toInt() == 0) NoiseMode.ANC else NoiseMode.TRANSPARENCY
     }
 
-    private fun encodeInzoneAmbient(mode: NoiseMode): ByteArray? {
+    private fun encodeHeadphonesAmbient(mode: NoiseMode): ByteArray? {
         // Don't queue a stale write if executeControl would report it as rejected.
         if (awaitingAck) return null
-        // Keep the previous selection when disabling, and preserve the user's ambient settings.
-        val report = inzoneAmbientReport ?: return null
-        return report.copyOf().apply {
-            this[0] = AMBIENT_SET
-            this[2] = 0x01
-            this[3] = if (mode == NoiseMode.OFF) 0x00 else 0x01
-            if (mode != NoiseMode.OFF) this[4] = if (mode == NoiseMode.TRANSPARENCY) 0x01 else 0x00
+        val report = headphonesAmbientReport ?: return null
+        // Preserve the reported ambient parameters. H9 II retains the selector when disabled.
+        val selector: Byte = when {
+            mode == NoiseMode.TRANSPARENCY -> 0x01
+            mode == NoiseMode.OFF && configuration.ambientDialect == SonyAmbientDialect.EXTENDED -> report[4]
+            else -> 0x00
         }
+        val write = byteArrayOf(
+            AMBIENT_SET, report[1], 0x01, if (mode == NoiseMode.OFF) 0x00 else 0x01,
+            selector, report[5], report[6],
+        )
+        return if (configuration.ambientDialect == SonyAmbientDialect.MODERN) write.copyOf(9) else write
     }
 
     private fun encodeAmbientV1(mode: NoiseMode): ByteArray {
@@ -692,7 +721,7 @@ private class SonyHeadphonesProtocolSession(
         awaitingAck = false
         preHandshakeInitRetryCount = 0
         battery = EarbudBattery()
-        inzoneAmbientReport = null
+        headphonesAmbientReport = null
     }
 
     private companion object {

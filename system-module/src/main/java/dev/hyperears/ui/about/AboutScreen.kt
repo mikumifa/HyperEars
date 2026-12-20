@@ -478,7 +478,7 @@ internal val supportBrands = listOf(
         name = "Sony",
         entries = listOf(
             SupportEntry(
-                name = "INZONE H9 II（WH-G910N）",
+                name = "INZONE H9 II（WH-G910N）、WH-1000XM6",
                 evidence = EvidenceLevel.REFERENCE_PROTOCOL,
                 battery = BatteryCapability.DEVICE,
                 noiseControl = "降噪 / 关闭 / 通透（协议实测，卡片待复核）",
@@ -490,7 +490,7 @@ internal val supportBrands = listOf(
                 noiseControl = "降噪 / 关闭 / 通透 / 抗风噪",
             ),
             SupportEntry(
-                name = "WH-1000XM5 / XM6、CH720N、ULT WEAR、WF-1000XM5、SP800N、C700N / C710N、LinkBuds S",
+                name = "WH-1000XM5、CH720N、ULT WEAR、WF-1000XM5、SP800N、C700N / C710N、LinkBuds S",
                 evidence = EvidenceLevel.PUBLIC_IMPLEMENTATION,
                 battery = BatteryCapability.DEVICE_OR_COMPONENT,
                 noiseControl = "降噪 / 关闭 / 通透",

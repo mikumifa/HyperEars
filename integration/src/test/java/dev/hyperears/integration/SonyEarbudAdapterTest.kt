@@ -9,6 +9,60 @@ import org.junit.Test
 
 class SonyEarbudAdapterTest {
     @Test
+    fun wh1000xm6UsesSingleBatteryAndConfirmsModernModesWithReadback() {
+        val adapter = resolve("Sony WH-1000XM6")
+        assertEquals("sony-wh-1000xm6", adapter.id)
+        assertEquals(HeadsetFormFactor.HEADPHONES, adapter.formFactor)
+        assertEquals(listOf("sony-rfcomm-v2"), adapter.transports.map { it.id })
+        assertFalse(adapter.matches(identity("WH-1000XM6 Pro")))
+        assertFalse(adapter.matches(identity("LE_WH-1000XM6")))
+        adapter.beginHandshake()
+        val init = adapter.receive(command(0, "01 00 03 00 30 32 00 00"))
+        assertEquals(HandshakeResult.Ready, init.handshake)
+        assertArrayEquals(bytes("22 00"), decode(adapter.receive(ack(1)).commands.single()).payload)
+        assertArrayEquals(bytes("66 19"), decode(adapter.receive(ack(0)).commands.single()).payload)
+        adapter.receive(ack(1))
+        adapter.receive(command(1, "23 09 37 00 51 00"))
+        assertEquals(BatterySource.SYSTEM_AGGREGATE, adapter.snapshot().batterySource)
+        adapter.receive(command(0, "23 00 45 01"))
+        assertEquals(69, adapter.runtimeState().battery.overall.percent)
+        assertTrue(adapter.runtimeState().battery.overall.charging)
+        adapter.receive(command(1, "25 00 46 01"))
+        assertEquals(70, adapter.runtimeState().battery.overall.percent)
+        for (invalid in listOf("67 17 00 00 00 00 00", "67 19 01 01 01 00 14", "69 19 01 01 02 00 14 00 00")) {
+            adapter.receive(command(0, invalid))
+        }
+        assertFalse(adapter.snapshot().capabilities.noiseControl)
+        adapter.receive(command(1, "67 19 01 01 01 00 14 00 00"))
+        assertEquals(NoiseMode.TRANSPARENCY, adapter.runtimeState().noiseMode)
+        val modes = listOf(
+            NoiseMode.ANC to "01 00",
+            NoiseMode.OFF to "00 00",
+            NoiseMode.TRANSPARENCY to "01 01",
+        )
+        for ((mode, flags) in modes) {
+            val result = adapter.executeControl(StandardControlRequest.SetNoiseMode(mode))
+            assertArrayEquals(bytes("68 19 01 $flags 00 14 00 00"), decode(result.commands.single()).payload)
+            assertFalse(result.stateChanged)
+            assertArrayEquals(bytes("66 19"), decode(adapter.receive(ack(0)).commands.single()).payload)
+            adapter.receive(command(0, "69 19 01 $flags 00 14 00 00"))
+            assertTrue(adapter.receive(ack(1)).commands.isEmpty())
+            adapter.receive(command(1, "67 19 01 $flags 00 14 00 00"))
+            assertEquals(mode, adapter.runtimeState().noiseMode)
+        }
+
+        // A real device also echoed ANC in a notification while the query still returned OFF.
+        adapter.executeControl(StandardControlRequest.SetNoiseMode(NoiseMode.ANC))
+        adapter.receive(ack(0))
+        adapter.receive(command(0, "69 19 01 01 00 00 14 00 00"))
+        adapter.receive(ack(1))
+        adapter.receive(command(1, "67 19 01 00 00 00 14 00 00"))
+        assertEquals(NoiseMode.OFF, adapter.runtimeState().noiseMode)
+        adapter.resetProtocolSession()
+        assertFalse(adapter.snapshot().capabilities.noiseControl)
+    }
+
+    @Test
     fun inzoneH9IIRequiresAnExactClassicHeadsetNameBeforeFamilyFallbacks() {
         val headset = identity("INZONE H9 II", setOf(SonyHeadphonesWireCodec.RFCOMM_SERVICE_V2))
             .copy(bluetoothDeviceClass = 0x0404)
