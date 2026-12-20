@@ -11,7 +11,8 @@
 | `HEADPHONES` | `headset_generic_headphones` | 无 |
 
 `EarbudAdapter.artwork` 按 `formFactor` 返回默认值，具体型号可以继承家族声明，也可以单独覆盖。
-目前已注册的全部型号及协议识别型号均使用上述默认映射，`HeadsetArtworkTest` 遍历完整
+本分支的 INZONE H9 II 和 WH-1000XM6 使用[专用产品图](../THIRD_PARTY_NOTICES.md#sony-product-images)，
+其他型号仍使用上述默认映射。`HeadsetArtworkTest` 遍历完整
 `EarbudAdapterRegistry.adapters` 验证覆盖。型号目录仍以[兼容性表](compatibility.md)为准；
 不在 UI 后端复制品牌／型号列表。
 
@@ -40,14 +41,27 @@
 
 ## Android 加载边界
 
+MiLink 的 UI 进程在控制中心读取设备列表时为当前会话提供专用图片。优先按蓝牙地址匹配，
+缺少可用地址时才尝试唯一的设备名称。仅对精确匹配且声明专用图片的型号返回模块资源，
+不改写 MiLink 数据库，不需要给 SystemUI 增加作用域。详情卡在 `device_item` 图像控件上叠加
+产品图，保留宿主更新的原始图像，解绑时撤下图层。展开的融合设备中心单独绑定卡片，在绑定完成后
+按 `nearby_` 标签中的设备地址替换 `ivItem`，保留电量和音频路由图标。
+
 `NativeArtworkLoader` 只从 HyperEars 已安装包加载资源，按需采样到最长边不超过 640 px，
 使用有内存上限的缓存，并为每个 View 创建独立 Drawable，避免共享 bounds 或状态。
-接受的源图尺寸为 1–4096 px。`headset_artwork_keep.xml` 保留通过名字解析的资源，
+接受的源图尺寸为 1–4096 px。可选的 `_framed.xml` 用四周边距调整产品主体大小和位置，
+两款 Sony 的原图均保留透明边界，实际显示时将主体居中放大 50%。
+`headset_artwork_keep.xml` 保留通过名字解析的资源，
 因此贡献者不需要另外添加 R8 名称映射或资源注册表。
 
 AirPods 原生 Controller 的资源初始化入口使用这些图片。该窗口跳过 Apple 云图片下载，
 继续使用原生布局、电量图标、文字、动画和关闭逻辑；不扫描 View 树，不替换系统资源文件，
-不把资源名写成设备型号 ID。系统连接提示的动画和通知小图标继续使用宿主原有资源。
+不把资源名写成设备型号 ID。通知小图标继续使用宿主原有资源。
+
+两款 Sony 头戴耳机在原生单电量连接提示中使用 `res/raw/<耳机资源名>_connect.mp4`。
+模块只在本次连接提示调用期间提供模块资源 URI，找不到视频时沿用宿主动画。
+在项目根目录运行 `node tools/render-sony-hints.mjs` 可用 FFmpeg 和两张 PNG 重新生成
+132 × 132、60 fps 的无声 H.264 动画，常规构建无需安装 FFmpeg。
 
 本模块窗口在原生电量绘制完成后，可按已知盒电量显示既有的充电盒区域。
 这项扩展只改变经过资源与类型校验的区域可见性，不修改充电状态、原生文字或图标，

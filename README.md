@@ -263,7 +263,8 @@ SHA-256 文件。
 
 ## 许可与致谢
 
-HyperEars 以 [GNU GPL-3.0-only](LICENSE) 发布。协议研究参考了
+HyperEars 代码以 [GNU GPL-3.0-only](LICENSE) 发布。本分支包含两张 Sony 产品图，
+图片权利及来源见[第三方声明](THIRD_PARTY_NOTICES.md#sony-product-images)。协议研究参考了
 [1812z/OppoPods](https://github.com/1812z/OppoPods)、
 [DOHEX/HyperRose](https://github.com/DOHEX/HyperRose)、
 [Art-Chen/HyperPods](https://github.com/Art-Chen/HyperPods)、

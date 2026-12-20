@@ -5,11 +5,15 @@ import android.app.Application
 import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothManager
 import android.content.BroadcastReceiver
+import android.content.ContentProvider
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.database.Cursor
+import android.net.Uri
 import android.os.Bundle
 import android.view.View
+import android.widget.ImageView
 import dev.hyperears.bridge.BridgeStage
 import dev.hyperears.bridge.HeadsetSettingsNavigator
 import dev.hyperears.bridge.ModuleContract
@@ -21,12 +25,14 @@ import dev.hyperears.integration.ControlRequest
 import dev.hyperears.integration.StandardControlRequest
 import dev.hyperears.integration.AdapterSnapshot
 import dev.hyperears.integration.EarbudState
+import dev.hyperears.integration.HeadsetArtwork
 import dev.hyperears.integration.MiLinkCardPresentationId
 import dev.hyperears.integration.MiLinkStateCodec
 import dev.hyperears.integration.NoiseMode
 import dev.hyperears.integration.NoiseModeFeatureState
 import dev.hyperears.integration.withFeature
 import dev.hyperears.presentation.NativeAdmission
+import dev.hyperears.presentation.NativeArtworkLoader
 import dev.hyperears.settings.ModuleSettingsRuntime
 import java.io.Closeable
 import java.lang.reflect.Method
@@ -135,6 +141,71 @@ internal class MiLinkServiceHook : HookContext() {
         hookSupportedAncModes()
         hookHeadsetPresentationMetadata()
         hookHeadsetDetailExtension()
+        if (Application.getProcessName() == "$packageName:ui") {
+            hookDeviceIcons()
+            hookNearbyHeadsetIcons()
+        }
+    }
+
+    /** The expanded device center binds its own icons independently of the provider. */
+    private fun hookNearbyHeadsetIcons() {
+        runCatching {
+            val root = findClass("com.miui.circulate.world.view.ball.RootLayout")
+            val bindings = root.declaredFields.map { it.type }.distinct()
+                .filter { it.packageName == root.packageName }
+                .flatMap { it.declaredMethods.toList() }
+                .filter {
+                    it.name == "onBindViewHolder" && it.parameterCount == 2 &&
+                        it.parameterTypes[0].name.startsWith("androidx.recyclerview.widget.RecyclerView$") &&
+                        it.parameterTypes[1] == Int::class.javaPrimitiveType
+                }
+            check(bindings.isNotEmpty())
+            var loader: NativeArtworkLoader? = null
+            bindings.forEach { bind ->
+                hookAfter(bind) {
+                    if (ModuleRuntimeGate.paused) return@hookAfter
+                    runCatching {
+                        val row = getObjectField(args.firstOrNull(), "itemView") as? View ?: return@hookAfter
+                        val tag = row.tag as? String ?: return@hookAfter
+                        if (!tag.startsWith("nearby_")) return@hookAfter
+                        val address = tag.removePrefix("nearby_").takeIf(::isBluetoothAddress) ?: return@hookAfter
+                        val state = stateForAddress(address)
+                        val artwork = state.modelArtwork() ?: return@hookAfter
+                        val icon = row.findMiLinkView("ivItem") as? ImageView ?: return@hookAfter
+                        val images = loader ?: NativeArtworkLoader(row.context).also { loader = it }
+                        val fallback = HeadsetArtwork.defaultFor(requireNotNull(state.adapter).formFactor)
+                        icon.setImageDrawable(images.load(artwork, fallback.headset))
+                    }.onFailure { ModuleLog.debug("MiLinkUi", "nearby icon unavailable") }
+                }
+            }
+        }.onFailure { ModuleLog.warn("MiLinkUi", "optional nearby card binding unavailable", it) }
+    }
+
+    /** Supply the control center's own resource-icon format at MiLink's read boundary. */
+    private fun hookDeviceIcons() {
+        runCatching {
+            val query = findMethod(
+                "com.miui.circulate.device.service.DeviceControlProvider", "query",
+                Uri::class.java, Array<String>::class.java, String::class.java,
+                Array<String>::class.java, String::class.java,
+            )
+            hookAfter(query) {
+                if (ModuleRuntimeGate.paused) return@hookAfter
+                val provider = instance as? ContentProvider ?: return@hookAfter
+                val cursor = result as? Cursor ?: return@hookAfter
+                val uri = args.firstOrNull() as? Uri ?: return@hookAfter
+                if (uri.authority != "com.milink.service.device") return@hookAfter
+                runCatching {
+                    val caller = provider.callingPackage
+                    if (caller != "com.android.systemui" && caller != "miui.systemui.plugin") return@hookAfter
+                    val host = provider.context ?: return@hookAfter
+                    val states = ProcessStateStore.snapshots().filter {
+                        it.sessionActive && it.address?.let(deviceOwnership::isSystemOwned) == false
+                    }
+                    result = MiLinkIconCursor.wrap(cursor, host, states)
+                }.onFailure { ModuleLog.debug("MiLink", "device icon projection unavailable") }
+            }
+        }.onFailure { ModuleLog.warn("MiLink", "optional device icon provider unavailable", it) }
     }
 
     /**
@@ -221,10 +292,54 @@ internal class MiLinkServiceHook : HookContext() {
                 )
             }
             headsetDetailExtension = extension
+            hookBluetoothCard(extension)
             ModuleLog.debug("MiLink", "headset detail extension installed")
         }.onFailure {
             ModuleLog.warn("MiLink", "optional headset detail extension unavailable", it)
         }
+    }
+
+    /** A media-only headset can be routed to the ordinary Bluetooth card even with live ANC. */
+    private fun hookBluetoothCard(extension: MiLinkHeadsetDetailExtension) {
+        runCatching {
+            val card = findClass("com.miui.circulate.world.sticker.BluetoothCardView")
+            hookAfter(card.getDeclaredMethod("getPanelPortHeight")) {
+                val root = instance as? View ?: return@hookAfter
+                extension.panelHeight(root)?.let { result = it }
+            }
+            // The card host can pass an EXACTLY spec cached before the view was attached.
+            // Override only this BluetoothCardView instance while the extra rows are bound.
+            val measure = card.getDeclaredMethod("onMeasure", Integer.TYPE, Integer.TYPE)
+            module.hook(measure).intercept { chain ->
+                val root = chain.thisObject as? View
+                val height = root?.let(extension::panelHeight)
+                if (height == null) chain.proceed() else {
+                    chain.proceed(arrayOf(chain.args[0], View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY)))
+                }
+            }
+            val device = findClass("com.miui.circulate.api.service.CirculateDeviceInfo")
+            val service = device.getMethod("find", Int::class.javaPrimitiveType)
+            val bind = card.declaredMethods.single {
+                it.returnType == Void.TYPE && it.parameterCount == 6 &&
+                    it.parameterTypes.take(4) == listOf(
+                        device, String::class.java, String::class.java, Boolean::class.javaPrimitiveType,
+                    )
+            }
+            hookAfter(bind) {
+                val root = instance as? View ?: return@hookAfter
+                val info = args.firstOrNull() ?: return@hookAfter
+                val address = runCatching {
+                    // Same Bluetooth service and address used by this card's disconnect button.
+                    service.invoke(info, 0x80000)?.let(::serviceInfoAddress)
+                        ?: (getObjectField(info, "id") as? String)?.takeIf(::isBluetoothAddress)
+                }.getOrNull()
+                if (ModuleRuntimeGate.paused || address == null || stateForAddress(address).modelArtwork() == null) {
+                    extension.clear(root)
+                    return@hookAfter
+                }
+                extension.bind(root, address, null)
+            }
+        }.onFailure { ModuleLog.warn("MiLinkUi", "optional Bluetooth card unavailable", it) }
     }
 
     private fun presentationIdFrom(serviceInfo: Any?): MiLinkCardPresentationId? {

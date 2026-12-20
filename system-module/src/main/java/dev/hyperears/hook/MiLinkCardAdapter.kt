@@ -49,6 +49,9 @@ internal enum class MiLinkNativeCardSurface {
 internal fun interface MiLinkCardBinding {
     fun render(state: EarbudState)
 
+    /** Optional measured portrait height when the Bluetooth host otherwise forces a fixed size. */
+    val panelHeight: Int? get() = null
+
     /** Restores any host views replaced during [MiLinkCardAdapter.bind]. */
     fun unbind() = Unit
 }
@@ -84,6 +87,7 @@ internal object MiLinkCardAdapterRegistry {
         FloS2SoundEffectMiLinkCardAdapter,
         SwarmooMo3MiLinkCardAdapter,
         SonyAmbientOnlyMiLinkCardAdapter,
+        SonyHeadphonesCardAdapter,
         SamsungBuds2ProMiLinkCardAdapter,
         SennheiserMomentum4MiLinkCardAdapter,
         DailingT3CardAdapter,

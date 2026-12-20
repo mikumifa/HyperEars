@@ -1,0 +1,73 @@
+package dev.hyperears.hook
+
+import android.content.Context
+import android.database.Cursor
+import android.database.CursorWrapper
+import dev.hyperears.bridge.ModuleContract
+import dev.hyperears.integration.AdapterResolution
+import dev.hyperears.integration.EarbudState
+import dev.hyperears.integration.HeadsetArtwork
+import dev.hyperears.integration.HeadsetArtworkId
+import dev.hyperears.presentation.NativeArtworkLoader
+
+internal fun EarbudState.modelArtwork(): HeadsetArtworkId? {
+    val model = adapter ?: return null
+    if (!sessionActive || model.resolution != AdapterResolution.EXACT_MATCH) return null
+    return model.artwork.headset.takeUnless { it == HeadsetArtwork.defaultFor(model.formFactor).headset }
+}
+
+private val addressPattern = Regex("(?i)(?:[0-9a-f]{2}[:-]?){5}[0-9a-f]{2}")
+private fun String.compactAddress() = replace(":", "").replace("-", "")
+
+/** Never use a matching title to override a different device's explicit address. */
+internal fun List<EarbudState>.artworkForRow(mac: String?, id: String?, title: String?): HeadsetArtworkId? {
+    val address = mac?.takeIf(addressPattern::matches) ?: id?.takeIf(addressPattern::matches)
+    val state = when {
+        address != null -> singleOrNull {
+            it.address?.compactAddress().equals(address.compactAddress(), ignoreCase = true)
+        }
+        !title.isNullOrBlank() -> singleOrNull { it.deviceName.equals(title, ignoreCase = true) }
+        else -> null
+    }
+    return state?.modelArtwork()
+}
+
+/** A read-only projection. The provider retains its original data, ordering and cursor lifetime. */
+internal class MiLinkIconCursor private constructor(
+    cursor: Cursor,
+    private val icon: Int,
+    private val states: List<EarbudState>,
+    private val icons: Map<HeadsetArtworkId, String>,
+) : CursorWrapper(cursor) {
+    private val mac = cursor.getColumnIndex("mac")
+    private val id = cursor.getColumnIndex("id")
+    private val title = cursor.getColumnIndex("title")
+
+    private fun field(index: Int): String? = if (index >= 0) super.getString(index) else null
+
+    override fun getString(columnIndex: Int): String? {
+        if (columnIndex == icon) {
+            val replacement = runCatching {
+                states.artworkForRow(field(mac), field(id), field(title))?.let(icons::get)
+            }.getOrNull()
+            if (replacement != null) return replacement
+        }
+        return super.getString(columnIndex)
+    }
+
+    companion object {
+        fun wrap(cursor: Cursor, context: Context, states: List<EarbudState>): Cursor {
+            val names = states.mapNotNull(EarbudState::modelArtwork).distinct()
+            if (names.isEmpty()) return cursor
+            val icon = cursor.getColumnIndex("icon")
+            if (icon < 0) return cursor
+            val loader = NativeArtworkLoader(context)
+            val icons = names.mapNotNull { name ->
+                val resource = loader.resourceId(name)
+                if (resource == 0) return@mapNotNull null
+                name to """{"t":1,"d":{"pkg":"${ModuleContract.MODULE_PACKAGE}","id":$resource}}"""
+            }.toMap()
+            return if (icons.isEmpty()) cursor else MiLinkIconCursor(cursor, icon, states, icons)
+        }
+    }
+}

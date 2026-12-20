@@ -46,6 +46,11 @@ data class NativeHeadsetProjection(
     val singleBatteryHintArtwork: String
         get() = if (form == HeadsetFormFactor.TWS) "earphone" else "single_battery_head"
 
+    val connectionVideoName: String?
+        get() = if (singleBattery && form == HeadsetFormFactor.HEADPHONES &&
+            artwork.headset != HeadsetArtwork.HEADPHONES.headset
+        ) "${artwork.headset.value}_connect" else null
+
     companion object {
         fun from(state: EarbudState): NativeHeadsetProjection? {
             val adapter = state.adapter ?: return null

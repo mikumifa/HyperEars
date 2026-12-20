@@ -146,7 +146,7 @@ internal class NativePresentationRuntime(
                     legacyVerified = symbols.legacyVerified
                     val hintResult = symbols.connectionHint.mapCatching { source ->
                         val bridge = when (source) {
-                            is NativeHintSource.AirPods -> NativeConnectionHint(source.stateReader)
+                            is NativeHintSource.AirPods -> NativeConnectionHint(context, source.stateReader)
                             is NativeHintSource.LegacyXiaomi -> LegacyNativeConnectionHint(context, source.notificationType, source.inlineBoundaries)
                         }
                         configure(bridge, context.classLoader)

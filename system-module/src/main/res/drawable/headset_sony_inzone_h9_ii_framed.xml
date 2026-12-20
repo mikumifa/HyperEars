@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Center the earcups and boom as one subject, retaining a clear margin around the mic. -->
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:drawable="@drawable/headset_sony_inzone_h9_ii"
+    android:insetLeft="-11%"
+    android:insetRight="-39%"
+    android:insetTop="-24%"
+    android:insetBottom="-26%" />

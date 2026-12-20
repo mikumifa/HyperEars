@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:drawable="@drawable/headset_sony_wh_1000xm6"
+    android:insetLeft="-21%"
+    android:insetRight="-29%"
+    android:insetTop="-24%"
+    android:insetBottom="-26%" />

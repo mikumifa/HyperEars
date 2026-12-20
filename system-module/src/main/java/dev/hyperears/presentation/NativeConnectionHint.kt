@@ -2,6 +2,9 @@ package dev.hyperears.presentation
 
 import android.bluetooth.BluetoothDevice
 import android.content.Context
+import android.net.Uri
+import androidx.core.net.toUri
+import dev.hyperears.bridge.ModuleContract
 import dev.hyperears.hook.HookContext
 import dev.hyperears.hook.ModuleLog
 import dev.hyperears.hook.maskBluetoothAddress
@@ -9,7 +12,10 @@ import dev.hyperears.integration.HeadsetFormFactor
 import java.lang.reflect.Method
 
 /** Reuses the native AirPods connection notification, with a call-scoped read-only state source. */
-internal class NativeConnectionHint(private val stateGetter: Method) : HookContext(), NativeConnectionPresenter {
+internal class NativeConnectionHint(
+    private val context: Context,
+    private val stateGetter: Method,
+) : HookContext(), NativeConnectionPresenter {
     private val current = ThreadLocal<NativeHeadsetProjection?>()
     private lateinit var notificationType: Class<*>
     private var singleBatteryResource: Method? = null
@@ -34,9 +40,11 @@ internal class NativeConnectionHint(private val stateGetter: Method) : HookConte
                 String::class.java, String::class.java)
             hookBefore(resource) {
                 val state = current.get() ?: return@hookBefore
-                if (state.singleBattery && state.form == HeadsetFormFactor.TWS &&
-                    args[0] == "single_battery_head" && args[1] == null) {
+                if (!state.singleBattery || args[0] != "single_battery_head" || args[1] != null) return@hookBefore
+                if (state.form == HeadsetFormFactor.TWS) {
                     result = resource.invoke(instance, state.singleBatteryHintArtwork, null)
+                } else {
+                    state.connectionVideo(context)?.let { result = it }
                 }
             }
             singleBatteryResource = resource
@@ -76,4 +84,17 @@ internal class NativeConnectionHint(private val stateGetter: Method) : HookConte
         }
     }
 
+}
+
+/** Keep the host's MP4 template and lifetime. Only the model-specific video URI changes. */
+@android.annotation.SuppressLint("DiscouragedApi")
+internal fun NativeHeadsetProjection.connectionVideo(context: Context): Uri? {
+    val name = connectionVideoName ?: return null
+    return runCatching {
+        val pkg = ModuleContract.MODULE_PACKAGE
+        val resources = context.packageManager.getResourcesForApplication(pkg)
+        val id = resources.getIdentifier(name, "raw", pkg)
+        if (id == 0) return null
+        "android.resource://$pkg/$id".toUri()
+    }.getOrNull()
 }

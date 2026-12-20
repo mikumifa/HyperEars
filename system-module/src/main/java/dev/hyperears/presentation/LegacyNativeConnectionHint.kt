@@ -44,6 +44,12 @@ internal class LegacyNativeConnectionHint(
         require(module.deoptimize(factory)) { "Native connected parameter factory unavailable" }
         inlineBoundaries.forEach { require(module.deoptimize(it)) { "Native rendering predicate unavailable" } }
         resource = NativeMembers.method(host, "getResourceUri", String::class.java, String::class.java)
+        hookBefore(resource) {
+            val p = current.get()?.projection ?: return@hookBefore
+            if (args[0] == "single_battery_earphone" && args[1] == "") {
+                p.connectionVideo(context)?.let { result = it }
+            }
+        }
         hookBefore(notificationType) {
             val call = current.get() ?: return@hookBefore
             if (args[0] == "") result = if (call.projection.singleBattery) "singlebatteryheadset" else null

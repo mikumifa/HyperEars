@@ -1,11 +1,16 @@
 package dev.hyperears.hook
 
+import android.graphics.drawable.Drawable
 import android.os.Looper
 import android.view.View
+import android.widget.ImageView
 import dev.hyperears.integration.ControlRequest
 import dev.hyperears.integration.EarbudState
+import dev.hyperears.integration.HeadsetArtwork
+import dev.hyperears.integration.HeadsetArtworkId
 import dev.hyperears.integration.MiLinkCardPresentationId
 import dev.hyperears.integration.StandardControlRequest
+import dev.hyperears.presentation.NativeArtworkLoader
 import java.lang.ref.WeakReference
 import java.util.WeakHashMap
 import java.util.Locale
@@ -28,8 +33,46 @@ internal class MiLinkHeadsetDetailExtension(
         val root = WeakReference(root)
         var boundPresentationId: MiLinkCardPresentationId? = null
         var binding: MiLinkCardBinding? = null
+        var artwork: ArtworkBinding? = null
     }
 
+    private class ArtworkBinding(
+        val id: HeadsetArtworkId,
+        view: ImageView,
+        private val installed: Drawable,
+    ) : View.OnLayoutChangeListener {
+        val image = WeakReference(view)
+        private val alpha = view.imageAlpha
+
+        init {
+            // MiLink resets the stock drawable during volume and battery refreshes. Keep that
+            // drawable intact underneath the overlay so unbinding restores the latest host icon.
+            view.overlay.add(installed)
+            view.imageAlpha = 0
+            view.addOnLayoutChangeListener(this)
+            resize(view)
+        }
+
+        private fun resize(view: View) {
+            val edge = minOf(view.width, view.height)
+            val x = (view.width - edge) / 2
+            val y = (view.height - edge) / 2
+            installed.setBounds(x, y, x + edge, y + edge)
+        }
+
+        override fun onLayoutChange(
+            v: View, l: Int, t: Int, r: Int, b: Int, oldL: Int, oldT: Int, oldR: Int, oldB: Int,
+        ) = resize(v)
+
+        fun restore() {
+            val view = image.get() ?: return
+            view.removeOnLayoutChangeListener(this)
+            view.overlay.remove(installed)
+            view.imageAlpha = alpha
+        }
+    }
+
+    private var artworkLoader: NativeArtworkLoader? = null
     private val stateObservers = linkedMapOf<Any, Pair<String, (EarbudState) -> Unit>>()
     private val environment = MiLinkCardEnvironment(
         hostClassLoader = hostClassLoader,
@@ -75,6 +118,15 @@ internal class MiLinkHeadsetDetailExtension(
         root.post {
             if (root.isAttachedToWindow) render(target)
         }
+    }
+
+    fun panelHeight(root: View): Int? = synchronized(targetLock) { targets[root]?.binding?.panelHeight }
+
+    fun clear(root: View) {
+        val target = synchronized(targetLock) { targets[root] } ?: return
+        target.address = ""
+        target.publishedPresentationId = null
+        release(target)
     }
 
     private fun installAttachLifecycle(root: View, target: Target) {
@@ -140,6 +192,7 @@ internal class MiLinkHeadsetDetailExtension(
 
     /** Requests fresh device state once when the common native card becomes visible. */
     private fun requestRefresh(target: Target) {
+        if (target.address.isEmpty()) return
         val root = target.root.get() ?: return
         if (!root.isAttachedToWindow) return
         val state = environment.stateProvider(target.address)
@@ -148,6 +201,7 @@ internal class MiLinkHeadsetDetailExtension(
     }
 
     private fun render(target: Target) {
+        if (target.address.isEmpty()) return
         val root = target.root.get() ?: return
         if (!root.isAttachedToWindow) return
         val retainedState = environment.stateProvider(target.address)
@@ -163,6 +217,7 @@ internal class MiLinkHeadsetDetailExtension(
         if (target.boundPresentationId != presentationId) {
             release(target)
         }
+        renderArtwork(root, target, localState)
         val cardAdapter = presentationId
             ?.let(MiLinkCardAdapterRegistry::resolve)
         if (cardAdapter == null) return
@@ -173,7 +228,27 @@ internal class MiLinkHeadsetDetailExtension(
         target.binding?.render(localState ?: EarbudState())
     }
 
+    private fun renderArtwork(root: View, target: Target, state: EarbudState?) {
+        val id = state?.modelArtwork()
+        val current = target.artwork
+        if (current != null) {
+            if (current.id == id && current.image.get() === root.findMiLinkView("device_item")) return
+            current.restore()
+            target.artwork = null
+        }
+        if (id == null) return
+        runCatching {
+            val image = root.findMiLinkView("device_item") as? ImageView ?: return
+            val loader = artworkLoader ?: NativeArtworkLoader(root.context).also { artworkLoader = it }
+            val fallback = HeadsetArtwork.defaultFor(requireNotNull(state.adapter).formFactor).headset
+            val drawable = loader.load(id, fallback)
+            target.artwork = ArtworkBinding(id, image, drawable)
+        }.onFailure { ModuleLog.debug("MiLinkUi", "optional headset artwork unavailable") }
+    }
+
     private fun release(target: Target) {
+        target.artwork?.restore()
+        target.artwork = null
         target.binding?.unbind()
         target.binding = null
         target.boundPresentationId = null

@@ -189,8 +189,21 @@ GPL-3.0-only 许可整理状态生命周期、能力门禁与共享卡片实现�
 
 用于交叉核对 Sony RFCOMM 服务、帧转义、ACK 序号、v1/v2 初始化、电量类型及环境声
 控制语义。HyperEars 根据可互操作协议事实独立实现 MiLink 所需的最小子集，不复制
-Gadgetbridge 的 AGPL 程序代码，也不分发 SonyHeadphonesClient、厂商应用、图片或品牌
-资源。SonyHeadphonesClient 的 MIT 许可文本由其固定提交中的 `LICENSE` 提供。
+Gadgetbridge 的 AGPL 程序代码，也不分发 SonyHeadphonesClient 或厂商应用。
+SonyHeadphonesClient 的 MIT 许可文本由其固定提交中的 `LICENSE` 提供。
+
+## Sony product images
+
+本分支及其构建的 APK 包含以下两张 Sony 产品图，来源为 Sony | Sound Connect 13.4.0
+的本地型号图片缓存。两张图片均保留原文件内容。
+
+- INZONE H9 II（WH-G910N）— `headset_sony_inzone_h9_ii.png`
+- WH-1000XM6 — `headset_sony_wh_1000xm6.png`
+
+两段 `headset_sony_*_connect.mp4` 动画由上述图片生成，未使用系统或 Sony 的原始视频。
+图片权利归 Sony 或相应权利人所有。本项目未确认图片的公开再分发许可，
+项目代码的 GPL 许可证不授予这两张图片的使用权。恢复通用头戴耳机图片时，应移除
+两张图片、同名的 `_framed.xml`、对应动画及型号的 `artwork` 声明，并调整相关测试。
 
 ## QCYpods protocol research
 

@@ -15,6 +15,25 @@ class NativePresentationModelTest {
     ).withFeature(BatteryFeatureState(battery))
 
     @Test
+    fun connectionVideoAndPopupUseTheSameConfirmedModelArtwork() {
+        val base = state(EarbudBattery.fromSystemAggregate(76))
+        listOf(
+            "INZONE H9 II" to "headset_sony_inzone_h9_ii",
+            "WH-1000XM6" to "headset_sony_wh_1000xm6",
+        ).forEach { (name, image) ->
+            val adapter = requireNotNull(EarbudAdapterRegistry.resolve(
+                EarbudIdentity(deviceName = name, standardHeadset = true),
+            ))
+            val p = requireNotNull(NativeHeadsetProjection.from(base.copy(adapter = adapter.snapshot())))
+            assertEquals(image, p.artwork.headset.value)
+            assertEquals("${image}_connect", p.connectionVideoName)
+            assertTrue(java.io.File("src/main/res/raw/${p.connectionVideoName}.mp4").isFile)
+            assertNull(p.copy(artwork = HeadsetArtwork.HEADPHONES).connectionVideoName)
+            assertNull(p.copy(form = HeadsetFormFactor.TWS).connectionVideoName)
+        }
+    }
+
+    @Test
     fun aggregateNeverBecomesTwoIndependentBatteryReadings() {
         for (privateBattery in listOf(false, true)) {
             val p = requireNotNull(NativeHeadsetProjection.from(state(EarbudBattery.fromAggregate(30), privateBattery)))

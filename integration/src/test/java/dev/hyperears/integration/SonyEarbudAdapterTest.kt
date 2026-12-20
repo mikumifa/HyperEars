@@ -9,6 +9,23 @@ import org.junit.Test
 
 class SonyEarbudAdapterTest {
     @Test
+    fun productArtworkIsLimitedToTheTwoExactHeadphoneModels() {
+        listOf(
+            "INZONE H9 II" to "headset_sony_inzone_h9_ii",
+            "WH-G910N" to "headset_sony_inzone_h9_ii",
+            "WH-1000XM6" to "headset_sony_wh_1000xm6",
+        ).forEach { (name, resource) ->
+            val snapshot = resolve(name).snapshot()
+            assertEquals(HeadsetArtwork(HeadsetArtworkId(resource)), snapshot.artwork)
+            assertEquals(snapshot.artwork, snapshot.standardIntegrationProjection().artwork)
+        }
+        listOf("WH-1000XM5", "WF-1000XM6", "WH-1000XM6 Pro", "Sony INZONE H9").forEach {
+            val snapshot = resolve(it).snapshot()
+            assertEquals(HeadsetArtwork.defaultFor(snapshot.formFactor), snapshot.artwork)
+        }
+    }
+
+    @Test
     fun wh1000xm6UsesSingleBatteryAndConfirmsModernModesWithReadback() {
         val adapter = resolve("Sony WH-1000XM6")
         assertEquals("sony-wh-1000xm6", adapter.id)
@@ -35,6 +52,7 @@ class SonyEarbudAdapterTest {
         assertFalse(adapter.snapshot().capabilities.noiseControl)
         adapter.receive(command(1, "67 19 01 01 01 00 14 00 00"))
         assertEquals(NoiseMode.TRANSPARENCY, adapter.runtimeState().noiseMode)
+        assertEquals(SonyMiLinkPresentationIds.HEADPHONES, adapter.snapshot().presentationId)
         val modes = listOf(
             NoiseMode.ANC to "01 00",
             NoiseMode.OFF to "00 00",
@@ -114,7 +132,9 @@ class SonyEarbudAdapterTest {
         assertFalse(adapter.snapshot().capabilities.noiseControl)
         assertFalse(adapter.executeControl(anc).accepted)
 
+        assertEquals(null, adapter.snapshot().presentationId)
         adapter.receive(command(0, "67 17 01 00 01 00 14"))
+        assertEquals(SonyMiLinkPresentationIds.HEADPHONES, adapter.snapshot().presentationId)
         assertEquals(NoiseMode.OFF, adapter.runtimeState().noiseMode)
         assertEquals(
             setOf(NoiseMode.ANC, NoiseMode.OFF, NoiseMode.TRANSPARENCY),

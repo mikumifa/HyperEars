@@ -53,6 +53,7 @@ internal data class SonyAdapterConfig(
     /** Model-confirmed init retries triggered only by a pre-handshake device command. */
     val preHandshakeInitRetryLimit: Int = 0,
     val exactName: Boolean = false,
+    val artwork: HeadsetArtwork? = null,
     val miLinkPresentationId: MiLinkCardPresentationId? = null,
     val resolution: AdapterResolution = AdapterResolution.EXACT_MATCH,
 ) {
@@ -68,6 +69,8 @@ internal data class SonyAdapterConfig(
 private val inzoneH9II = SonyAdapterConfig(
     id = "sony-wh-g910n",
     displayName = "Sony INZONE H9 II (WH-G910N)",
+    artwork = HeadsetArtwork(HeadsetArtworkId("headset_sony_inzone_h9_ii")),
+    miLinkPresentationId = SonyMiLinkPresentationIds.HEADPHONES,
     nameMarkers = setOf("inzoneh9ii", "sonyinzoneh9ii", "whg910n", "sonywhg910n"),
     exactName = true,
     formFactor = HeadsetFormFactor.HEADPHONES,
@@ -90,6 +93,7 @@ open class SonyProtocolFamilyAdapter internal constructor(
     final override val id: String = configuration.id
     final override val displayName: String = configuration.displayName
     final override val formFactor: HeadsetFormFactor = configuration.formFactor
+    final override val artwork: HeadsetArtwork get() = configuration.artwork ?: super.artwork
     final override val miLinkCardPresentationId: MiLinkCardPresentationId?
         get() = configuration.miLinkPresentationId.takeIf {
             effectiveCapabilities().noiseControl
@@ -147,6 +151,8 @@ object SonyAdapterRegistry {
         SonyAdapterConfig(
             id = "sony-wh-1000xm6",
             displayName = "Sony WH-1000XM6",
+            artwork = HeadsetArtwork(HeadsetArtworkId("headset_sony_wh_1000xm6")),
+            miLinkPresentationId = SonyMiLinkPresentationIds.HEADPHONES,
             nameMarkers = setOf("wh1000xm6", "sonywh1000xm6"),
             exactName = true,
             formFactor = HeadsetFormFactor.HEADPHONES,
@@ -286,6 +292,7 @@ object SonyAdapterRegistry {
 
 object SonyMiLinkPresentationIds {
     val AMBIENT_ONLY = MiLinkCardPresentationId("sony-ambient-only")
+    val HEADPHONES = MiLinkCardPresentationId("sony-headphones")
 }
 
 private class SonyHeadphonesProtocolSession(
