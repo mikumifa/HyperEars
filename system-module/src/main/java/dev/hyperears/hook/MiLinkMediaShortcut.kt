@@ -15,6 +15,19 @@ import java.lang.ref.WeakReference
 import java.util.WeakHashMap
 
 internal enum class MediaTapResult { DETAILS, REQUESTED, FAILED }
+internal enum class MediaTarget { AVAILABLE, CURRENT, UNAVAILABLE }
+
+internal fun mediaTarget(address: String, state: EarbudState, active: () -> List<String>): MediaTarget {
+    if (!state.sessionActive || !address.equals(state.address, ignoreCase = true) ||
+        state.adapter?.let(SonyAdapterRegistry::supportsMediaShortcut) != true
+    ) return MediaTarget.UNAVAILABLE
+    val outputs = active()
+    return when {
+        outputs.size > 1 -> MediaTarget.UNAVAILABLE
+        outputs.any { it.equals(address, ignoreCase = true) } -> MediaTarget.CURRENT
+        else -> MediaTarget.AVAILABLE
+    }
+}
 
 /** Resolve by the bound address again at click time. A title is never a routing credential. */
 internal fun requestMediaOutput(
@@ -23,14 +36,9 @@ internal fun requestMediaOutput(
     active: () -> List<String>,
     select: (String) -> Boolean,
 ): MediaTapResult {
-    if (!state.sessionActive || !address.equals(state.address, ignoreCase = true) ||
-        state.adapter?.let(SonyAdapterRegistry::supportsMediaShortcut) != true
-    ) return MediaTapResult.DETAILS
     return runCatching {
-        val outputs = active()
         when {
-            outputs.any { it.equals(address, ignoreCase = true) } -> MediaTapResult.DETAILS
-            outputs.size > 1 -> MediaTapResult.DETAILS
+            mediaTarget(address, state, active) != MediaTarget.AVAILABLE -> MediaTapResult.DETAILS
             select(address) -> MediaTapResult.REQUESTED
             else -> MediaTapResult.FAILED
         }
@@ -39,7 +47,7 @@ internal fun requestMediaOutput(
 
 /** System API available to the privileged MiLink host. Never use the all-profile overload. */
 @SuppressLint("MissingPermission")
-private class MediaOutputApi {
+internal class MediaOutputApi {
     private val type = BluetoothAdapter::class.java
     private val mediaOnly = type.getField("ACTIVE_DEVICE_AUDIO").getInt(null)
     private val getActive = type.getMethod("getActiveDevices", Integer.TYPE)

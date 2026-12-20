@@ -22,6 +22,18 @@ class MiLinkMediaShortcutTest {
     )
 
     @Test
+    fun cardButtonMarksOnlyTheSoleOutputAndRefusesStaleOrGroupedTargets() {
+        val first = state("INZONE H9 II", h9)
+        val second = state("WH-1000XM6", xm6)
+        assertEquals(MediaTarget.AVAILABLE, mediaTarget(h9, first) { listOf(xm6) })
+        assertEquals(MediaTarget.CURRENT, mediaTarget(xm6, second) { listOf(xm6.lowercase()) })
+        assertEquals(MediaTarget.AVAILABLE, mediaTarget(xm6, second) { listOf(h9) })
+        assertEquals(MediaTarget.CURRENT, mediaTarget(h9, first) { listOf(h9) })
+        assertEquals(MediaTarget.UNAVAILABLE, mediaTarget(h9, first) { listOf(h9, xm6) })
+        assertEquals(MediaTarget.UNAVAILABLE, mediaTarget(h9, second) { error("stale card") })
+    }
+
+    @Test
     fun eitherIconSelectsOnlyTheAddressOfItsOwnRow() {
         val requests = mutableListOf<String>()
         val first = state("INZONE H9 II", h9)

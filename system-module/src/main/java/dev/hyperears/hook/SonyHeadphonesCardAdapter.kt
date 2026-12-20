@@ -116,6 +116,11 @@ internal object SonyHeadphonesCardAdapter : MiLinkCardAdapter {
         root.layoutParams = root.layoutParams.apply { this.height = expanded }
         audio.bind()
         spatial?.bind(root)
+        val output = MiLinkMediaButton.attach(root.findMiLinkView("circulate_card_btn_disconnect_icon_container"),
+            address, env) {
+            audio.refresh()
+            spatial?.refresh()
+        }
         return object : MiLinkCardBinding {
             override val panelHeight: Int = expanded
             override fun render(state: EarbudState) {
@@ -129,10 +134,12 @@ internal object SonyHeadphonesCardAdapter : MiLinkCardAdapter {
                 }
                 audio.refresh()
                 spatial?.refresh()
+                output?.refresh()
             }
 
             override fun unbind() {
                 audio.unbind()
+                output?.unbind()
                 spatial?.unbind(root)
                 container.removeView(controls)
                 header.removeView(battery)
@@ -191,13 +198,16 @@ internal object SonyHeadphonesCardAdapter : MiLinkCardAdapter {
                 it.bind(root)
             }
         } else null
+        val output = MiLinkMediaButton.attach(button, address, env) { spatial?.refresh() }
         return object : MiLinkCardBinding {
             override fun render(state: EarbudState) {
                 button.isEnabled = state.sessionActive && state.address.equals(address, ignoreCase = true)
+                output?.refresh()
                 spatial?.refresh()
             }
 
             override fun unbind() {
+                output?.unbind()
                 spatial?.unbind(root)
                 if (row.parent !== parent || header.parent !== row) return
                 row.removeView(header)
