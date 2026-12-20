@@ -43,8 +43,8 @@ import java.util.WeakHashMap
 /**
  * Supplies the minimum truthful Xiaomi identity required for native audio handoff.
  *
- * A2DP routing remains entirely owned by HyperOS/MiLink. This bridge exposes identity,
- * battery and ANC state, and translates only the three verified noise-control commands.
+ * HyperOS owns A2DP routing. An explicit nearby icon tap can request a media-only change.
+ * Headset commands continue through the authenticated Bluetooth session.
  */
 internal class MiLinkServiceHook : HookContext() {
     private data class SessionStages(
@@ -161,7 +161,15 @@ internal class MiLinkServiceHook : HookContext() {
                 }
             check(bindings.isNotEmpty())
             var loader: NativeArtworkLoader? = null
+            val shortcut = MiLinkMediaShortcut(::stateForAddress)
             bindings.forEach { bind ->
+                // Recycled rows may next represent a native device with its own click listener.
+                hookBefore(bind) {
+                    runCatching {
+                        val row = getObjectField(args.firstOrNull(), "itemView") as? View ?: return@hookBefore
+                        shortcut.unbind(row)
+                    }
+                }
                 hookAfter(bind) {
                     if (ModuleRuntimeGate.paused) return@hookAfter
                     runCatching {
@@ -170,8 +178,9 @@ internal class MiLinkServiceHook : HookContext() {
                         if (!tag.startsWith("nearby_")) return@hookAfter
                         val address = tag.removePrefix("nearby_").takeIf(::isBluetoothAddress) ?: return@hookAfter
                         val state = stateForAddress(address)
-                        val artwork = state.modelArtwork() ?: return@hookAfter
                         val icon = row.findMiLinkView("ivItem") as? ImageView ?: return@hookAfter
+                        shortcut.bind(row, icon, state)
+                        val artwork = state.modelArtwork() ?: return@hookAfter
                         val images = loader ?: NativeArtworkLoader(row.context).also { loader = it }
                         val fallback = HeadsetArtwork.defaultFor(requireNotNull(state.adapter).formFactor)
                         icon.setImageDrawable(images.load(artwork, fallback.headset))

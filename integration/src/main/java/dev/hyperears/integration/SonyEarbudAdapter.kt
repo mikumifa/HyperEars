@@ -54,6 +54,7 @@ internal data class SonyAdapterConfig(
     val preHandshakeInitRetryLimit: Int = 0,
     val exactName: Boolean = false,
     val artwork: HeadsetArtwork? = null,
+    val mediaShortcut: Boolean = false,
     val miLinkPresentationId: MiLinkCardPresentationId? = null,
     val resolution: AdapterResolution = AdapterResolution.EXACT_MATCH,
 ) {
@@ -70,6 +71,7 @@ private val inzoneH9II = SonyAdapterConfig(
     id = "sony-wh-g910n",
     displayName = "Sony INZONE H9 II (WH-G910N)",
     artwork = HeadsetArtwork(HeadsetArtworkId("headset_sony_inzone_h9_ii")),
+    mediaShortcut = true,
     miLinkPresentationId = SonyMiLinkPresentationIds.HEADPHONES,
     nameMarkers = setOf("inzoneh9ii", "sonyinzoneh9ii", "whg910n", "sonywhg910n"),
     exactName = true,
@@ -152,6 +154,7 @@ object SonyAdapterRegistry {
             id = "sony-wh-1000xm6",
             displayName = "Sony WH-1000XM6",
             artwork = HeadsetArtwork(HeadsetArtworkId("headset_sony_wh_1000xm6")),
+            mediaShortcut = true,
             miLinkPresentationId = SonyMiLinkPresentationIds.HEADPHONES,
             nameMarkers = setOf("wh1000xm6", "sonywh1000xm6"),
             exactName = true,
@@ -211,6 +214,10 @@ object SonyAdapterRegistry {
         sonyHeadphones("wi-sp600n", "Sony WI-SP600N", "wisp600n", ambient = SonyAmbientDialect.WIND),
         sonyHeadphones("wi-c100", "Sony WI-C100", "wic100", ambient = SonyAmbientDialect.NONE),
     )
+
+    fun supportsMediaShortcut(adapter: AdapterSnapshot): Boolean =
+        adapter.resolution == AdapterResolution.EXACT_MATCH && adapter.capabilities.audioHandoff &&
+            modelConfigs.any { it.id == adapter.id && it.mediaShortcut }
 
     private val modelFactories: List<() -> EarbudAdapter> = modelConfigs.map { configuration ->
         { SonyModelAdapter(configuration) }

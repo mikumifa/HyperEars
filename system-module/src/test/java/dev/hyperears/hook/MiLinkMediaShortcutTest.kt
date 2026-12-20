@@ -1,0 +1,75 @@
+package dev.hyperears.hook
+
+import dev.hyperears.integration.AdapterResolution
+import dev.hyperears.integration.DeviceLifecycle
+import dev.hyperears.integration.EarbudAdapterRegistry
+import dev.hyperears.integration.EarbudIdentity
+import dev.hyperears.integration.EarbudState
+import dev.hyperears.integration.SystemProfileState
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class MiLinkMediaShortcutTest {
+    private val h9 = "02:00:00:00:00:0A"
+    private val xm6 = "02:00:00:00:00:0B"
+
+    private fun state(name: String, address: String) = EarbudState(
+        address = address,
+        adapter = requireNotNull(EarbudAdapterRegistry.resolve(
+            EarbudIdentity(deviceName = name, standardHeadset = true),
+        )).snapshot(),
+        lifecycle = DeviceLifecycle(systemProfile = SystemProfileState.CONNECTED),
+    )
+
+    @Test
+    fun eitherIconSelectsOnlyTheAddressOfItsOwnRow() {
+        val requests = mutableListOf<String>()
+        val first = state("INZONE H9 II", h9)
+        val second = state("WH-1000XM6", xm6)
+        assertEquals(MediaTapResult.REQUESTED, requestMediaOutput(xm6, second, { listOf(h9) }, requests::add))
+        assertEquals(MediaTapResult.REQUESTED, requestMediaOutput(h9, first, { listOf(xm6) }, requests::add))
+        assertEquals(listOf(xm6, h9), requests)
+    }
+
+    @Test
+    fun disconnectedReusedUnownedAndUnrelatedRowsKeepDetails() {
+        val original = state("INZONE H9 II", h9)
+        val model = requireNotNull(original.adapter)
+        val excluded = listOf(
+            EarbudState(),
+            original.copy(lifecycle = DeviceLifecycle()),
+            original.copy(address = xm6),
+            original.copy(adapter = model.copy(resolution = AdapterResolution.FAMILY_MATCH)),
+            original.copy(adapter = model.copy(capabilities = model.capabilities.copy(audioHandoff = false))),
+            state("WH-1000XM5", h9),
+            state("WF-1000XM6", h9),
+        )
+        for (other in excluded) {
+            assertEquals(MediaTapResult.DETAILS, requestMediaOutput(h9, other,
+                { error("unexpected route read") }, { error("unexpected transfer") }))
+        }
+    }
+
+    @Test
+    fun activeAndGroupedOutputTapsOpenDetails() {
+        val target = state("INZONE H9 II", h9)
+        for (outputs in listOf(listOf(h9.lowercase()), listOf(xm6, "group-member"))) {
+            assertEquals(MediaTapResult.DETAILS, requestMediaOutput(h9, target, { outputs }) {
+                error("must not switch")
+            })
+        }
+    }
+
+    @Test
+    fun failureDoesNotRetryOrRequestOtherProfiles() {
+        val target = state("WH-1000XM6", xm6)
+        val requests = mutableListOf<String>()
+        assertEquals(MediaTapResult.FAILED, requestMediaOutput(xm6, target, { listOf(h9) }) {
+            requests.add(it)
+            false
+        })
+        assertEquals(MediaTapResult.FAILED, requestMediaOutput(xm6, target,
+            { throw SecurityException() }, requests::add))
+        assertEquals(listOf(xm6), requests)
+    }
+}
