@@ -1,0 +1,4 @@
+interface:
+  display_name: "HyperEars 耳机完整适配"
+  short_description: "为 HyperEars 新增耳机型号，完成协议、图标、卡片与实机验收"
+  default_prompt: "使用 $adapt-hyperears-headset 为 HyperEars 适配这款耳机，按双设备和仅媒体两种场景验证。"

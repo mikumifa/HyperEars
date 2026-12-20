@@ -31,18 +31,19 @@ com.milink.service
 
 ## 2. 下载与校验
 
-只从项目 [GitHub Releases](https://github.com/silverpoetry/HyperEars/releases) 下载：
+本分支从[个人仓库 Releases](https://github.com/mikumifa/HyperEars/releases) 下载。
+先核对[个人签名](release-signing.md)，上游签名不同。文件名示例：
 
 ```text
-HyperEars-vX.Y.Z.apk
-HyperEars-vX.Y.Z.apk.sha256
+HyperEars-v4.1.0-sony.8.apk
+HyperEars-v4.1.0-sony.8.apk.sha256
 ```
 
 PowerShell 校验：
 
 ```powershell
-Get-FileHash .\HyperEars-vX.Y.Z.apk -Algorithm SHA256
-Get-Content .\HyperEars-vX.Y.Z.apk.sha256
+Get-FileHash .\HyperEars-v4.1.0-sony.8.apk -Algorithm SHA256
+Get-Content .\HyperEars-v4.1.0-sony.8.apk.sha256
 ```
 
 两者的十六进制摘要必须一致。不要安装只提供 APK、不提供来源和校验和的重打包版本。

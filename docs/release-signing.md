@@ -1,6 +1,47 @@
 # 发布签名与产物验证
 
-## 官方发布证书
+## 个人维护版
+
+[mikumifa/HyperEars Releases](https://github.com/mikumifa/HyperEars/releases) 使用个人签名。
+同签名且版本号允许时可以覆盖安装。上游公开签名与个人签名不同，切换签名通常需要卸载，
+会清除本地设置。应用内的更新检查目前仍指向上游，个人版更新请以本仓库 Releases 为准。
+
+下载同一版本的 APK 和 `.sha256` 后，在下载目录执行以下命令，文件名按实际版本替换。
+
+```powershell
+Get-FileHash .\HyperEars-v4.1.0-sony.8.apk -Algorithm SHA256
+Get-Content .\HyperEars-v4.1.0-sony.8.apk.sha256
+apksigner verify --print-certs .\HyperEars-v4.1.0-sony.8.apk
+```
+
+前两条输出的文件摘要应一致。最后一条输出的签名证书 SHA-256 应为：
+
+```text
+9ae02ceada938c275a85bf0570156ba4e82ed48b2422346aba9d3a0ed2555cc5
+```
+
+## 如何自动发包
+
+1. 在 `system-module/build.gradle.kts` 递增 `versionCode`，设置新的 `versionName`，
+   例如 `4.1.0+sony.9`。在 `CHANGELOG.md` 写同名的二级标题和本版更新内容。
+2. 将这些变更一起推到个人仓库 `main`。首次使用该版本时，
+   [Release](https://github.com/mikumifa/HyperEars/actions/workflows/release.yml)
+   自动测试、Lint、编译，再单独签名和验证证书。只在发布任务授予仓库内容写权限。
+3. 发布任务使用本次提交创建 `v<versionName>` 标签、Release、APK 和校验文件。
+   标签保留 `+`，文件名用 `-` 替换。已发布的版本自动跳过，不覆盖旧文件。
+   若已有同名标签指向不同提交，先核实冲突，不移动旧标签。
+
+仅需要签名测试包时，在 Actions 选择 `Signed build` 的 `main` 分支，或手动运行
+`Release` 并勾选 `artifact_only`。下载 `signed-<运行编号>`，保留 14 天。
+构建中间包 `unsigned-<运行编号>` 仅保留 1 天，不能用于升级。发布失败时先看失败步骤，
+确认未发布且没有残留草稿，再重试失败任务或从 `main` 手动运行 `Release`。
+
+签名任务使用 GitHub 环境 `personal-release`，只允许 `main` 分支部署。
+其中 `RELEASE_KEYSTORE_BASE64` 存放单密钥签名库的 Base64，`RELEASE_KEYSTORE_PASSWORD`
+供签名库和密钥共用。两者都作为环境 Secrets 保存，不写进工作区或日志。
+签名任务不检出仓库、不执行 Gradle。修改发布工作流前要审查签名步骤和环境权限。
+
+## 上游官方发布证书
 
 从首个公开版本 `v0.10.2` 开始，GitHub Release APK 使用固定的 HyperEars Release 证书：
 
@@ -23,16 +64,6 @@ apksigner verify --verbose --print-certs .\HyperEars-vX.Y.Z.apk
 
 同时使用 Release 附带的 `.sha256` 文件验证 APK 内容完整性。证书摘要确认发布身份，文件
 摘要确认下载内容；两者作用不同。
-
-## 签名密钥管理
-
-私钥不进入 Git 仓库。标签发布工作流从 GitHub Actions Secrets 恢复 keystore，完成
-Release 构建后用 Android `apksigner` 验证，再发布 APK 和 SHA-256。没有签名环境变量
-的普通本地/CI 构建只能得到未签名 APK，不能伪装成官方 Release。
-
-维护者也可以手动运行 `Signed build` 工作流。该流程使用相同证书完成测试、Lint、Release
-编译、签名验证和 SHA-256 生成，但只把带提交短哈希的 APK 上传到有保存期限的 Actions
-Artifact；它不创建版本标签，也不发布 GitHub Release。
 
 早期本地测试包使用开发证书，与上述公开证书不兼容；迁移方法见
 [安装指南](installation.md#5-从开发测试包迁移)。

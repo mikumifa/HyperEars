@@ -4,9 +4,15 @@
 
 [English](README_EN.md) · [安装指南](docs/installation.md) · [兼容性](docs/compatibility.md) · [控制 App 作用域](docs/control-apps.md) · [问题排查](docs/troubleshooting.md)
 
-[![CI](https://github.com/silverpoetry/HyperEars/actions/workflows/ci.yml/badge.svg)](https://github.com/silverpoetry/HyperEars/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/silverpoetry/HyperEars?display_name=tag)](https://github.com/silverpoetry/HyperEars/releases)
+[![CI](https://github.com/mikumifa/HyperEars/actions/workflows/ci.yml/badge.svg)](https://github.com/mikumifa/HyperEars/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/mikumifa/HyperEars?display_name=tag)](https://github.com/mikumifa/HyperEars/releases)
 [![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0--only-blue.svg)](LICENSE)
+
+**个人维护版** · [下载签名 APK](https://github.com/mikumifa/HyperEars/releases/latest) ·
+[自动发布与签名校验](docs/release-signing.md) · [新耳机适配 Skill](.agents/skills/adapt-hyperears-headset/SKILL.md)
+
+本分支使用独立签名，与上游公开版不能直接互相覆盖。在仓库中使用 Codex 时，可输入
+`$adapt-hyperears-headset 适配我的耳机，按 H9 II 和 XM6 的标准验收`。
 
 HyperEars 是面向 Xiaomi HyperOS 的第三方蓝牙耳机系统集成模块。它让受支持的
 vivo / iQOO、OPPO Enco、OnePlus、Technics、Sennheiser、Bose、Edifier、StarRing、ROSESELSA、NiceHCK、
@@ -120,7 +126,7 @@ FitBuds Turbo 的实测证据来自贡献者原版实现；维护后的共享卡
 
 ## 安装
 
-1. 从 [Releases](https://github.com/silverpoetry/HyperEars/releases) 下载 APK 和同名
+1. 从 [Releases](https://github.com/mikumifa/HyperEars/releases) 下载 APK 和同名
    `.sha256` 文件，不要安装来源不明的重打包版本。
 2. 校验 SHA-256：
 
@@ -208,7 +214,7 @@ HyperEars 只负责 MiLink 的标准集成、设备流转、系统音量和标�
 
 ## 构建与验证
 
-需要 JDK 17 和 Android SDK 36：
+需要 JDK 17 和 Android SDK 37.2：
 
 ```powershell
 .\gradlew.bat --no-daemon clean testDebugUnitTest `
@@ -217,7 +223,7 @@ HyperEars 只负责 MiLink 的标准集成、设备流转、系统音量和标�
   :system-module:assembleRelease
 ```
 
-没有提供 Release 签名环境变量时，Gradle 只生成未签名 Release APK。正式发布使用：
+没有提供 Release 签名环境变量时，Gradle 只生成未签名 Release APK。本地 Gradle 签名可使用以下变量：
 
 - `HYPEREARS_KEYSTORE_PATH`
 - `HYPEREARS_KEYSTORE_PASSWORD`
@@ -225,8 +231,8 @@ HyperEars 只负责 MiLink 的标准集成、设备流转、系统音量和标�
 - `HYPEREARS_KEY_PASSWORD`
 
 CI 会验证 Markdown 结构、站内链接、控制 App 目录一致性、单元测试、Android Lint 和
-Release 编译；带 `v*` 标签的发布工作流使用仓库 Secrets 签名、验证 APK，并同时生成
-SHA-256 文件。
+Release 编译。个人仓库的 `main` 收到未发布的版本后，Actions 自动测试、签名并发布
+APK、SHA-256 文件和对应的更新说明。已发布的版本会跳过。
 
 ## 文档
 

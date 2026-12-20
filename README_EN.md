@@ -4,9 +4,12 @@
 
 [简体中文](README.md) · [Installation](docs/installation.md) · [Compatibility](docs/compatibility.md) · [Controller scopes](docs/control-apps.md) · [Troubleshooting](docs/troubleshooting.md)
 
-[![CI](https://github.com/silverpoetry/HyperEars/actions/workflows/ci.yml/badge.svg)](https://github.com/silverpoetry/HyperEars/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/silverpoetry/HyperEars?display_name=tag)](https://github.com/silverpoetry/HyperEars/releases)
+[![CI](https://github.com/mikumifa/HyperEars/actions/workflows/ci.yml/badge.svg)](https://github.com/mikumifa/HyperEars/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/mikumifa/HyperEars?display_name=tag)](https://github.com/mikumifa/HyperEars/releases)
 [![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0--only-blue.svg)](LICENSE)
+
+This personal fork uses a separate signing certificate. Its APK cannot update an upstream installation in place.
+See the [headset adaptation skill](.agents/skills/adapt-hyperears-headset/SKILL.md) for the device checklist.
 
 HyperEars integrates selected third-party Bluetooth headsets with Xiaomi HyperOS and the MiLink
 device center. It complements Android's existing audio stack with device identity, battery,
@@ -130,7 +133,7 @@ maintained in the [compatibility matrix](docs/compatibility.md).
 ## Install
 
 1. Download the APK and matching `.sha256` file from
-   [Releases](https://github.com/silverpoetry/HyperEars/releases).
+   [Releases](https://github.com/mikumifa/HyperEars/releases).
 2. Verify the SHA-256 digest.
 3. Install the APK, enable HyperEars in LSPosed and select at least `com.android.bluetooth` and
    `com.milink.service`. Also select `com.xiaomi.bluetooth` for native connection displays or battery
@@ -186,7 +189,7 @@ before sharing diagnostics. See [PRIVACY.md](PRIVACY.md) and [SECURITY.md](SECUR
 
 ## Build
 
-JDK 17 and Android SDK 36 are required:
+JDK 17 and Android SDK 37.2 are required:
 
 ```powershell
 .\gradlew.bat --no-daemon clean testDebugUnitTest `
@@ -196,8 +199,8 @@ JDK 17 and Android SDK 36 are required:
 ```
 
 Without the four `HYPEREARS_KEY*`/`HYPEREARS_KEYSTORE*` environment variables, the Release APK is
-left unsigned. Tagged GitHub builds retrieve the durable release key from repository Secrets,
-verify the resulting APK and publish a matching SHA-256 file.
+left unsigned. For each unpublished version pushed to `main`, GitHub Actions builds the APK,
+signs it in a separate job, checks the certificate and publishes the APK with its SHA-256 file.
 
 CI also validates Markdown structure, local links, controller-catalog consistency, unit tests,
 Android Lint and the Release build.

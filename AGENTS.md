@@ -1,5 +1,11 @@
 # Maintainer workflow
 
+For new headset models and incomplete adaptations in this fork, use
+[`$adapt-hyperears-headset`](.agents/skills/adapt-hyperears-headset/SKILL.md) and its
+[device checklist](.agents/skills/adapt-hyperears-headset/references/acceptance.md).
+Report unverified interactions explicitly. Pushing an unpublished version to this fork's
+`main` triggers a public release, so keep version changes scoped to intentional releases.
+
 Read `CONTRIBUTING.md` and `docs/project-scope.md` before changing device adapters, adding
 features or processing contribution PRs. HyperEars provides core HyperOS headset integration;
 detailed device configuration belongs in vendor control apps through the existing settings
