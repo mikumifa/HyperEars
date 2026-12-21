@@ -5,6 +5,7 @@ import dev.hyperears.protocol.huawei.HuaweiFreebudsSppCodec
 internal data class HuaweiProtocolProfile(
     val noiseModes: Set<NoiseMode>,
     val extension: HuaweiProtocolExtension? = null,
+    val preferComponentBattery: Boolean = false,
 ) {
     val noiseTelemetryEnabled: Boolean get() = noiseModes.isNotEmpty()
 
@@ -132,10 +133,18 @@ internal class HuaweiFreeClipAdapter : HuaweiFreebudsProtocolAdapter(
 internal class HuaweiFreeClip2Adapter : HuaweiFreebudsProtocolAdapter(
     endpointPrefix = "huawei-freeclip-2",
     channelNumbers = listOf(1),
-    profile = FREECLIP_PROFILE,
+    profile = FREECLIP_PROFILE.copy(preferComponentBattery = true),
 ) {
     override val id: String = ID
     override val displayName: String = "HUAWEI FreeClip 2"
+    override val artwork = HeadsetArtwork(
+        HeadsetArtworkId("headset_huawei_freeclip_2"),
+        HeadsetArtworkId("headset_huawei_freeclip_2_case"),
+    )
+    override val miLinkCardPresentationId: MiLinkCardPresentationId?
+        get() = HuaweiMiLinkPresentationIds.FREECLIP_2.takeIf {
+            effectiveBatterySource() == BatterySource.PRIVATE_PROTOCOL
+        }
     override val resolution: AdapterResolution = AdapterResolution.EXACT_MATCH
 
     override fun matches(identity: EarbudIdentity): Boolean =
@@ -146,6 +155,15 @@ internal class HuaweiFreeClip2Adapter : HuaweiFreebudsProtocolAdapter(
         const val ID = "huawei-freeclip-2"
         private val MODEL_NAMES = setOf("huaweifreeclip2", "freeclip2")
     }
+}
+
+object HuaweiMiLinkPresentationIds {
+    val FREECLIP_2 = MiLinkCardPresentationId("huawei-freeclip-2")
+
+    fun supportsMediaShortcut(adapter: AdapterSnapshot): Boolean =
+        adapter.id == HuaweiFreeClip2Adapter.ID && adapter.resolution == AdapterResolution.EXACT_MATCH &&
+            adapter.presentationId == FREECLIP_2 && adapter.batterySource == BatterySource.PRIVATE_PROTOCOL &&
+            adapter.capabilities.audioHandoff
 }
 
 internal class HuaweiFreebudsFamilyAdapter : HuaweiFreebudsProtocolAdapter(
@@ -240,6 +258,8 @@ private class HuaweiFreebudsProtocolSession(
                     ProtocolEvent.FeatureStateChanged(
                         BatteryFeatureState(
                             EarbudBattery(
+                                independentEars = profile.preferComponentBattery && battery.globalPercent != null &&
+                                    (battery.leftPercent != null || battery.rightPercent != null),
                                 left = BatteryReading(battery.leftPercent, charging = false),
                                 right = BatteryReading(battery.rightPercent, charging = false),
                                 case = BatteryReading(battery.casePercent, charging = false),

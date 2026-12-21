@@ -47,9 +47,26 @@ data class NativeHeadsetProjection(
         get() = if (form == HeadsetFormFactor.TWS) "earphone" else "single_battery_head"
 
     val connectionVideoName: String?
-        get() = if (singleBattery && form == HeadsetFormFactor.HEADPHONES &&
-            artwork.headset != HeadsetArtwork.HEADPHONES.headset
-        ) "${artwork.headset.value}_connect" else null
+        get() = when {
+            artwork.headset == HeadsetArtwork.defaultFor(form).headset -> null
+            form == HeadsetFormFactor.HEADPHONES && singleBattery ||
+                form == HeadsetFormFactor.TWS && artwork.chargingCase != null -> "${artwork.headset.value}_connect"
+            else -> null
+        }
+
+    /** Only replace host video slots for this presentation, never unrelated resource requests. */
+    internal fun videoForSlot(slot: String?): String? {
+        val pair = connectionVideoName ?: return null
+        return when (slot) {
+            "single_battery_head", "single_battery_earphone" -> pair.takeIf { singleBattery }
+            "earphone", "earphone_static" -> pair.takeIf { form == HeadsetFormFactor.TWS }
+            "earphone_left_inear", "earphone_left_no_inear" ->
+                "${artwork.headset.value}_left_connect".takeUnless { singleBattery }
+            "earphone_right_inear", "earphone_right_no_inear" ->
+                "${artwork.headset.value}_right_connect".takeUnless { singleBattery }
+            else -> null
+        }
+    }
 
     companion object {
         fun from(state: EarbudState): NativeHeadsetProjection? {
@@ -59,7 +76,7 @@ data class NativeHeadsetProjection(
             val live = state.battery
             val battery = state.batteryForDisplay
             val single = adapter.batterySource == BatterySource.SYSTEM_AGGREGATE ||
-                battery.overall.available || adapter.formFactor == HeadsetFormFactor.HEADPHONES
+                battery.displayAggregate || adapter.formFactor == HeadsetFormFactor.HEADPHONES
             val unknown = BatteryReading(null, false)
             return NativeHeadsetProjection(
                 address = address,

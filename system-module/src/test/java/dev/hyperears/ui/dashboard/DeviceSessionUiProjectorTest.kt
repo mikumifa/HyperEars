@@ -46,6 +46,15 @@ class DeviceSessionUiProjectorTest {
     )
 
     @Test
+    fun independentLevelsTakePriorityEvenWhenEqualToTheAggregate() {
+        val card = project(state.withBattery(EarbudBattery.fromAggregate(100).copy(
+            case = BatteryReading(77, false), independentEars = true,
+        )))
+        assertEquals(listOf("左耳", "右耳", "充电盒"), card.batteries.map { it.label })
+        assertEquals(listOf("100%", "100%", "77%"), card.batteries.map { it.value })
+    }
+
+    @Test
     fun splitReadingsKeepZeroAndUnknownSeparate() {
         val card = project(state.withBattery(EarbudBattery(
             left = BatteryReading(0, true),

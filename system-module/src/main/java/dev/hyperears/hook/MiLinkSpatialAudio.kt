@@ -19,6 +19,7 @@ import dev.hyperears.bridge.ModuleRuntimeGate
 import dev.hyperears.integration.EarbudState
 import dev.hyperears.integration.SonyAdapterRegistry
 import dev.hyperears.integration.SonyMiLinkPresentationIds
+import dev.hyperears.integration.HuaweiMiLinkPresentationIds
 import java.lang.ref.WeakReference
 import java.util.WeakHashMap
 
@@ -289,7 +290,8 @@ internal class MiLinkSpatialAudio private constructor(
             val control = SpatialEffectControl({
                 val current = state(address)
                 !ModuleRuntimeGate.paused && current.sessionActive && current.address.equals(address, true) &&
-                    current.adapter?.presentationId == SonyMiLinkPresentationIds.HEADPHONES &&
+                    (current.adapter?.presentationId == SonyMiLinkPresentationIds.HEADPHONES ||
+                        current.adapter?.let(HuaweiMiLinkPresentationIds::supportsMediaShortcut) == true) &&
                     native?.visibility != View.VISIBLE && audio.soleMediaOutput(address) != null && effect.available()
             }, effect::read, effect::write, { tracker?.read() }, { requireNotNull(tracker).set(it) })
             MiLinkSpatialAudio(section, title, { audio.soleMediaOutput(address) != null }, buttons, control,

@@ -79,6 +79,11 @@ class HuaweiFreeClipAdapterTest {
         assertEquals(32, battery.right.percent)
         assertEquals(48, battery.case.percent)
         assertEquals(64, battery.overall.percent)
+        assertTrue(battery.independentEars)
+        assertFalse(battery.displayAggregate)
+        assertEquals(HuaweiMiLinkPresentationIds.FREECLIP_2, adapter.snapshot().presentationId)
+        assertTrue(HuaweiMiLinkPresentationIds.supportsMediaShortcut(adapter.snapshot()))
+        assertFalse(HuaweiMiLinkPresentationIds.supportsMediaShortcut(adapter.snapshot().standardIntegrationProjection()))
         assertFalse(adapter.snapshot().capabilities.noiseControl)
     }
 
@@ -119,6 +124,8 @@ class HuaweiFreeClipAdapterTest {
         assertEquals(BatterySource.PRIVATE_PROTOCOL, adapter.snapshot().batterySource)
 
         adapter.resetProtocolSession()
+        assertNull(adapter.snapshot().presentationId)
+        assertFalse(HuaweiMiLinkPresentationIds.supportsMediaShortcut(adapter.snapshot()))
         adapter.onSystemBatteryChanged(72)
 
         assertEquals(BatterySource.SYSTEM_AGGREGATE, adapter.snapshot().batterySource)
@@ -133,6 +140,34 @@ class HuaweiFreeClipAdapterTest {
             InitialProtocolFailureResolution.KeepDormant,
             adapter.onInitialProtocolUnavailable(),
         )
+    }
+
+    @Test
+    fun corruptFramesAndAckCannotEnableTheCardAndReconnectRequiresNewEvidence() {
+        val corrupt = batteryFrame().also { it[it.lastIndex] = (it.last() + 1).toByte() }
+        for (frame in listOf(corrupt, HuaweiFreebudsSppCodec.packet(0x0108, emptyList()))) {
+            assertNull(adapter.receive(frame).handshake)
+            assertNull(adapter.snapshot().presentationId)
+        }
+        adapter.receive(batteryFrame())
+        adapter.resetProtocolSession()
+        assertNull(adapter.snapshot().presentationId)
+        assertEquals(HandshakeResult.Ready, adapter.receive(batteryFrame()).handshake)
+        assertEquals(HuaweiMiLinkPresentationIds.FREECLIP_2, adapter.snapshot().presentationId)
+        val first = HuaweiFreeClipAdapter()
+        first.receive(batteryFrame())
+        assertNull(first.snapshot().presentationId)
+        assertFalse(first.runtimeState().battery.independentEars)
+        assertEquals(HeadsetArtwork.EARBUDS, first.snapshot().artwork)
+    }
+
+    @Test
+    fun nearNamesNativeAndShadowDevicesStayOutOfTheExactProfile() {
+        listOf(identity("FreeClip 2 Pro"), identity("LE-HUAWEI FreeClip 2"),
+            identity("FreeClip 2").copy(nativeSystemEarbud = true),
+            identity("FreeClip 2").copy(standardHeadset = false)).forEach {
+            assertFalse(adapter.matches(it))
+        }
     }
 
     private fun batteryFrame(): ByteArray = HuaweiFreebudsSppCodec.packet(

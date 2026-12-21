@@ -15,6 +15,38 @@ class NativePresentationModelTest {
     ).withFeature(BatteryFeatureState(battery))
 
     @Test
+    fun freeClipProjectsOneSidedTelemetryAndResolvesAllThreeIslandSlots() {
+        val model = requireNotNull(EarbudAdapterRegistry.resolve(
+            EarbudIdentity(deviceName = "FreeClip 2", standardHeadset = true),
+        )).snapshot()
+        val report = EarbudBattery(left = BatteryReading(0, false), case = BatteryReading(77, false),
+            overall = BatteryReading(60, false), independentEars = true)
+        val p = requireNotNull(NativeHeadsetProjection.from(state(report, true).copy(
+            adapter = model.copy(batterySource = BatterySource.PRIVATE_PROTOCOL),
+        )))
+        assertFalse(p.singleBattery)
+        assertTrue(p.showCaseInPopup)
+        assertEquals(0, p.left.percent)
+        assertNull(p.right.percent)
+        assertEquals(77, p.chargingCase.percent)
+        val base = "headset_huawei_freeclip_2"
+        assertEquals(base, p.artwork.headset.value)
+        assertEquals("${base}_case", p.artwork.chargingCase?.value)
+        for (image in listOf(base, "${base}_case")) {
+            assertTrue(java.io.File("src/main/res/drawable-nodpi/$image.png").isFile)
+        }
+        mapOf("earphone" to "", "earphone_left_inear" to "_left",
+            "earphone_right_no_inear" to "_right").forEach { (slot, suffix) ->
+            val video = p.videoForSlot(slot)
+            assertEquals("${base}${suffix}_connect", video)
+            assertTrue(java.io.File("src/main/res/raw/$video.mp4").length() > 1024)
+        }
+        assertNull(p.videoForSlot("single_battery_head"))
+        assertNull(p.videoForSlot("other"))
+        assertEquals(p.connectionVideoName, p.copy(singleBattery = true).videoForSlot("single_battery_head"))
+    }
+
+    @Test
     fun connectionVideoAndPopupUseTheSameConfirmedModelArtwork() {
         val base = state(EarbudBattery.fromSystemAggregate(76))
         listOf(

@@ -12,6 +12,10 @@
 
 `EarbudAdapter.artwork` 按 `formFactor` 返回默认值，具体型号可以继承家族声明，也可以单独覆盖。
 本分支的 INZONE H9 II 和 WH-1000XM6 使用[专用产品图](../THIRD_PARTY_NOTICES.md#sony-product-images)，
+华为 FreeClip 2 使用本项目原创的蓝色耳夹及充电盒插画，按项目许可证分发。
+[华为产品页](https://consumer.huawei.com/cn/headphones/freeclip2/)仅供外形参考。
+在项目根目录安装 `@resvg/resvg-js` 并将 FFmpeg 放入 PATH 后，可运行
+`node tools/render-freeclip-hints.cjs` 生成透明 PNG 和三段 132 × 132、60 fps 的无声视频。
 其他型号仍使用上述默认映射。`HeadsetArtworkTest` 遍历完整
 `EarbudAdapterRegistry.adapters` 验证覆盖。型号目录仍以[兼容性表](compatibility.md)为准；
 不在 UI 后端复制品牌／型号列表。

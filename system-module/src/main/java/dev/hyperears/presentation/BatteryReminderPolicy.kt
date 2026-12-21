@@ -52,7 +52,7 @@ internal class BatteryReminderPolicy {
             }
         }
         observations.forEach { battery ->
-            if (form == HeadsetFormFactor.HEADPHONES || battery.overall.available) {
+            if (form == HeadsetFormFactor.HEADPHONES || battery.displayAggregate) {
                 val overall = battery.overall.takeIf(BatteryReading::available)
                     ?: battery.left.takeIf(BatteryReading::available) ?: battery.right
                 // Prefer actual split readings once either has been observed. An Android

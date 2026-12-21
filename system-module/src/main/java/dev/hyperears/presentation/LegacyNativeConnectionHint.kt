@@ -46,8 +46,8 @@ internal class LegacyNativeConnectionHint(
         resource = NativeMembers.method(host, "getResourceUri", String::class.java, String::class.java)
         hookBefore(resource) {
             val p = current.get()?.projection ?: return@hookBefore
-            if (args[0] == "single_battery_earphone" && args[1] == "") {
-                p.connectionVideo(context)?.let { result = it }
+            if (args[1] == "") {
+                p.connectionVideo(context, args[0] as? String)?.let { result = it }
             }
         }
         hookBefore(notificationType) {

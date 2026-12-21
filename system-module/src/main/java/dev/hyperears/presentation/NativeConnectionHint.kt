@@ -40,11 +40,12 @@ internal class NativeConnectionHint(
                 String::class.java, String::class.java)
             hookBefore(resource) {
                 val state = current.get() ?: return@hookBefore
-                if (!state.singleBattery || args[0] != "single_battery_head" || args[1] != null) return@hookBefore
-                if (state.form == HeadsetFormFactor.TWS) {
+                if (args[1] != null) return@hookBefore
+                val slot = args[0] as? String
+                val video = state.connectionVideo(context, slot)
+                if (video != null) result = video
+                else if (state.singleBattery && slot == "single_battery_head" && state.form == HeadsetFormFactor.TWS) {
                     result = resource.invoke(instance, state.singleBatteryHintArtwork, null)
-                } else {
-                    state.connectionVideo(context)?.let { result = it }
                 }
             }
             singleBatteryResource = resource
@@ -88,8 +89,8 @@ internal class NativeConnectionHint(
 
 /** Keep the host's MP4 template and lifetime. Only the model-specific video URI changes. */
 @android.annotation.SuppressLint("DiscouragedApi")
-internal fun NativeHeadsetProjection.connectionVideo(context: Context): Uri? {
-    val name = connectionVideoName ?: return null
+internal fun NativeHeadsetProjection.connectionVideo(context: Context, slot: String?): Uri? {
+    val name = videoForSlot(slot) ?: return null
     return runCatching {
         val pkg = ModuleContract.MODULE_PACKAGE
         val resources = context.packageManager.getResourcesForApplication(pkg)

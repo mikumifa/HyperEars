@@ -181,7 +181,7 @@ object DeviceSessionUiProjector {
         val caseMetric = battery.case.metric("充电盒", cached = cachedCase)
         val headphones = adapter?.formFactor == HeadsetFormFactor.HEADPHONES
         // Aggregate values may be mirrored into left/right for MiLink. They are still one reading.
-        val aggregate = headphones || battery.overall.available ||
+        val aggregate = headphones || battery.displayAggregate ||
             adapter?.batterySource == BatterySource.SYSTEM_AGGREGATE &&
             !battery.left.available && !battery.right.available
         if (aggregate) {

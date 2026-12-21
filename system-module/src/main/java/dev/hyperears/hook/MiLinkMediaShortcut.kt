@@ -9,7 +9,9 @@ import android.view.View
 import android.widget.ImageView
 import android.widget.Toast
 import dev.hyperears.bridge.ModuleRuntimeGate
+import dev.hyperears.integration.AdapterSnapshot
 import dev.hyperears.integration.EarbudState
+import dev.hyperears.integration.HuaweiMiLinkPresentationIds
 import dev.hyperears.integration.SonyAdapterRegistry
 import java.lang.ref.WeakReference
 import java.util.WeakHashMap
@@ -17,9 +19,12 @@ import java.util.WeakHashMap
 internal enum class MediaTapResult { DETAILS, REQUESTED, FAILED }
 internal enum class MediaTarget { AVAILABLE, CURRENT, UNAVAILABLE }
 
+internal fun AdapterSnapshot.supportsMediaShortcut(): Boolean =
+    SonyAdapterRegistry.supportsMediaShortcut(this) || HuaweiMiLinkPresentationIds.supportsMediaShortcut(this)
+
 internal fun mediaTarget(address: String, state: EarbudState, active: () -> List<String>): MediaTarget {
     if (!state.sessionActive || !address.equals(state.address, ignoreCase = true) ||
-        state.adapter?.let(SonyAdapterRegistry::supportsMediaShortcut) != true
+        state.adapter?.supportsMediaShortcut() != true
     ) return MediaTarget.UNAVAILABLE
     val outputs = active()
     return when {
@@ -85,7 +90,7 @@ internal class MiLinkMediaShortcut(private val stateForAddress: (String) -> Earb
     fun bind(row: View, icon: ImageView, state: EarbudState) {
         val address = state.address ?: return
         val model = state.adapter ?: return
-        if (!state.sessionActive || !SonyAdapterRegistry.supportsMediaShortcut(model)) return
+        if (!state.sessionActive || !model.supportsMediaShortcut()) return
         if (icon.isClickable || icon.isLongClickable || icon.hasOnClickListeners()) return
         val platform = api ?: return
         val adapter = row.context.getSystemService(BluetoothManager::class.java)?.adapter ?: return

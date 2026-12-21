@@ -12,15 +12,40 @@ import android.widget.SeekBar
 import android.widget.TextView
 import android.widget.Toast
 import androidx.core.view.isNotEmpty
+import dev.hyperears.bridge.HeadsetSettingsNavigator
+import dev.hyperears.bridge.ModuleRuntimeGate
+import dev.hyperears.integration.EarbudBattery
 import dev.hyperears.integration.EarbudState
+import dev.hyperears.integration.HuaweiMiLinkPresentationIds
+import dev.hyperears.integration.MiLinkCardPresentationId
+import dev.hyperears.settings.ModuleSettingsRuntime
 import dev.hyperears.integration.NoiseMode
 import dev.hyperears.integration.SonyMiLinkPresentationIds
 import dev.hyperears.integration.StandardControlRequest
 import kotlin.math.roundToInt
 
-/** The native Bluetooth card has a disconnect action but no ANC row. HeadSetsDetail has the inverse. */
-internal object SonyHeadphonesCardAdapter : MiLinkCardAdapter {
-    override val presentationId = SonyMiLinkPresentationIds.HEADPHONES
+internal object SonyHeadphonesCardAdapter : MediaHeadsetCardAdapter(SonyMiLinkPresentationIds.HEADPHONES)
+
+internal object FreeClip2CardAdapter : MediaHeadsetCardAdapter(
+    HuaweiMiLinkPresentationIds.FREECLIP_2, componentBattery = true, noiseRow = false,
+)
+
+internal fun EarbudBattery.compactLevels(): String = buildList {
+    if (displayAggregate) {
+        add("耳机 ${overall.percent}%")
+    } else {
+        left.percent?.let { add("左 $it%") }
+        right.percent?.let { add("右 $it%") }
+    }
+    case.percent?.let { add("盒 $it%") }
+}.joinToString("  ")
+
+/** The basic card provides disconnect, the full card provides battery and volume. */
+internal abstract class MediaHeadsetCardAdapter(
+    final override val presentationId: MiLinkCardPresentationId,
+    private val componentBattery: Boolean = false,
+    private val noiseRow: Boolean = true,
+) : MiLinkCardAdapter {
     private val modes = listOf(
         Triple(NoiseMode.TRANSPARENCY, "headset_transparency_selector", "clear"),
         Triple(NoiseMode.ANC, "headset_noise_cancel_selector", "noise_cancel"),
@@ -29,7 +54,7 @@ internal object SonyHeadphonesCardAdapter : MiLinkCardAdapter {
 
     internal fun supports(state: EarbudState, address: String, mode: NoiseMode): Boolean {
         val adapter = state.adapter ?: return false
-        return state.address.equals(address, ignoreCase = true) && state.connected &&
+        return noiseRow && state.address.equals(address, ignoreCase = true) && state.connected &&
             adapter.presentationId == presentationId && adapter.capabilities.noiseControl &&
             mode in adapter.supportedNoiseModes
     }
@@ -64,29 +89,39 @@ internal object SonyHeadphonesCardAdapter : MiLinkCardAdapter {
         val template = LayoutInflater.from(root.context).inflate(
             resource("circulate_headset_detail_root_layout", "layout"), null,
         )
-        val battery = template.findMiLinkView("single_headset_battery_view") ?: return null
-        val setBattery = battery.javaClass.getMethod("setBattery", Int::class.javaObjectType, Boolean::class.javaPrimitiveType)
+        val battery = if (componentBattery) TextView(root.context).apply {
+            setTextColor(title.textColors)
+            textSize = 12f
+            setSingleLine()
+            setAutoSizeTextTypeUniformWithConfiguration(9, 12, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
+        } else template.findMiLinkView("single_headset_battery_view") ?: return null
+        val setBattery = if (componentBattery) null else
+            battery.javaClass.getMethod("setBattery", Int::class.javaObjectType, Boolean::class.javaPrimitiveType)
         val volume = template.findMiLinkView("volume_bar") ?: return null
         val slider = volume.findMiLinkView("volume_row_sliderr") as? SeekBar ?: return null
-        val label = template.findMiLinkView("anc_card_text") ?: return null
-        val row = template.findMiLinkView("anc_select_card") as? LinearLayout ?: return null
-        if (row.isNotEmpty() || row.javaClass.name != NativeAncModeLayout.SELECT_CARD_CLASS) return null
-        val addItem = row.javaClass.declaredMethods.single {
-            it.returnType.name == NativeAncModeLayout.SELECT_CARD.itemClassName &&
-                it.parameterTypes.contentEquals(arrayOf(Integer.TYPE, Integer.TYPE))
-        }.apply { isAccessible = true }
-        val buttons = modes.associate { (mode, selector, text) ->
-            val item = addItem.invoke(row, resource(selector, "drawable"),
-                resource("circulate_headset_control_anc_$text", "string")) as View
-            item.setOnClickListener {
-                if (supports(env.stateProvider(address), address, mode)) {
-                    env.controlSender(address, StandardControlRequest.SetNoiseMode(mode))
+        val rows = mutableListOf(volume)
+        val buttons = if (!noiseRow) emptyMap() else {
+            val label = template.findMiLinkView("anc_card_text") ?: return null
+            val row = template.findMiLinkView("anc_select_card") as? LinearLayout ?: return null
+            if (row.isNotEmpty() || row.javaClass.name != NativeAncModeLayout.SELECT_CARD_CLASS) return null
+            val addItem = row.javaClass.declaredMethods.single {
+                it.returnType.name == NativeAncModeLayout.SELECT_CARD.itemClassName &&
+                    it.parameterTypes.contentEquals(arrayOf(Integer.TYPE, Integer.TYPE))
+            }.apply { isAccessible = true }
+            rows.addAll(listOf(label, row))
+            modes.associate { (mode, selector, text) ->
+                val item = addItem.invoke(row, resource(selector, "drawable"),
+                    resource("circulate_headset_control_anc_$text", "string")) as View
+                item.setOnClickListener {
+                    if (supports(env.stateProvider(address), address, mode)) {
+                        env.controlSender(address, StandardControlRequest.SetNoiseMode(mode))
+                    }
                 }
+                mode to item
             }
-            mode to item
         }
         val controls = LinearLayout(root.context).apply { orientation = LinearLayout.VERTICAL }
-        listOf(volume, label, row).forEach { view ->
+        rows.forEach { view ->
             (view.parent as ViewGroup).removeView(view)
             view.visibility = View.VISIBLE
             controls.addView(view)
@@ -107,13 +142,43 @@ internal object SonyHeadphonesCardAdapter : MiLinkCardAdapter {
             }
         }
         val extra = if (spatial == null) base else controls.measuredHeight
-        val audio = MiLinkMediaVolume(slider, address) { env.stateProvider(address).sessionActive }
-        (battery.parent as ViewGroup).removeView(battery)
+        val audio = MiLinkMediaVolume(slider, address) {
+            val state = env.stateProvider(address)
+            state.sessionActive && state.address.equals(address, true) && state.adapter?.presentationId == presentationId
+        }
+        (battery.parent as? ViewGroup)?.removeView(battery)
         header.addView(battery)
         container.addView(controls, container.indexOfChild(icon) + 1,
             LinearLayout.LayoutParams(width, extra).apply { gravity = Gravity.CENTER_HORIZONTAL })
         val expanded = height + extra
         root.layoutParams = root.layoutParams.apply { this.height = expanded }
+        // The basic card's stock listener goes directly to system Bluetooth settings.
+        val settings = if (componentBattery) root.findMiLinkView("circulate_bluetooth_card_more_setting") else null
+        // Keep the original button and listener available for host rebinds.
+        val replacement = (settings as? android.widget.Button)?.let { original ->
+            val parent = original.parent as? ViewGroup ?: return@let null
+            val index = parent.indexOfChild(original)
+            val copy = template.findMiLinkView("headset_more_settings") as? android.widget.Button ?: return@let null
+            (copy.parent as ViewGroup).removeView(copy)
+            val visibility = original.visibility
+            copy.visibility = visibility
+            copy.text = original.text
+            copy.setOnClickListener {
+                val state = env.stateProvider(address)
+                if (!ModuleRuntimeGate.paused && state.sessionActive && state.address.equals(address, true) &&
+                    state.adapter?.presentationId == presentationId
+                ) {
+                    HeadsetSettingsNavigator(root.context).open(address, state, ModuleSettingsRuntime.current.moreSettingsTarget)
+                }
+            }
+            parent.addView(copy, index, original.layoutParams)
+            original.visibility = View.GONE
+            val restore: () -> Unit = {
+                parent.removeView(copy)
+                original.visibility = visibility
+            }
+            restore
+        }
         audio.bind()
         spatial?.bind(root)
         val output = MiLinkMediaButton.attach(root.findMiLinkView("circulate_card_btn_disconnect_icon_container"),
@@ -124,9 +189,15 @@ internal object SonyHeadphonesCardAdapter : MiLinkCardAdapter {
         return object : MiLinkCardBinding {
             override val panelHeight: Int = expanded
             override fun render(state: EarbudState) {
-                val level = state.battery.overall.percent
-                battery.visibility = if (level == null) View.GONE else View.VISIBLE
-                if (level != null) runCatching { setBattery.invoke(battery, level, false) }
+                if (componentBattery) {
+                    val levels = state.batteryForDisplay.compactLevels()
+                    (battery as TextView).text = levels
+                    battery.visibility = if (levels.isEmpty()) View.GONE else View.VISIBLE
+                } else {
+                    val level = state.battery.overall.percent
+                    battery.visibility = if (level == null) View.GONE else View.VISIBLE
+                    if (level != null) runCatching { setBattery?.invoke(battery, level, false) }
+                }
                 buttons.forEach { (mode, button) ->
                     button.isEnabled = supports(state, address, mode)
                     button.alpha = if (button.isEnabled) 1f else 0.5f
@@ -138,6 +209,7 @@ internal object SonyHeadphonesCardAdapter : MiLinkCardAdapter {
             }
 
             override fun unbind() {
+                replacement?.invoke()
                 audio.unbind()
                 output?.unbind()
                 spatial?.unbind(root)
@@ -173,7 +245,9 @@ internal object SonyHeadphonesCardAdapter : MiLinkCardAdapter {
             contentDescription = "断开连接"
             setOnClickListener {
                 val state = env.stateProvider(address)
-                if (!state.sessionActive || state.adapter?.presentationId != presentationId) return@setOnClickListener
+                if (ModuleRuntimeGate.paused || !state.sessionActive || !state.address.equals(address, true) ||
+                    state.adapter?.presentationId != presentationId
+                ) return@setOnClickListener
                 val success = runCatching {
                     val service = info.invoke(root) ?: return@runCatching false
                     val current = getObjectField(service, "deviceId") as? String

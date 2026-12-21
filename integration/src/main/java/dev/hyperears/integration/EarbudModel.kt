@@ -37,7 +37,12 @@ data class EarbudBattery(
     val right: BatteryReading = BatteryReading(null, false),
     val case: BatteryReading = BatteryReading(null, false),
     val overall: BatteryReading = BatteryReading(null, false),
+    /** Set only by a decoder that received component slots alongside an aggregate. */
+    val independentEars: Boolean = false,
 ) {
+    val displayAggregate: Boolean
+        get() = overall.available && !(independentEars && (left.available || right.available))
+
     companion object {
         /** Projects one authoritative aggregate value without inventing component telemetry. */
         fun fromAggregate(percent: Int?, charging: Boolean = false): EarbudBattery {

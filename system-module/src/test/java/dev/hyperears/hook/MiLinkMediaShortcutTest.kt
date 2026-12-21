@@ -1,7 +1,12 @@
 package dev.hyperears.hook
 
 import dev.hyperears.integration.AdapterResolution
+import dev.hyperears.integration.BatteryReading
+import dev.hyperears.integration.BatterySource
 import dev.hyperears.integration.DeviceLifecycle
+import dev.hyperears.integration.EarbudBattery
+import dev.hyperears.integration.HuaweiMiLinkPresentationIds
+import dev.hyperears.integration.standardIntegrationProjection
 import dev.hyperears.integration.EarbudAdapterRegistry
 import dev.hyperears.integration.EarbudIdentity
 import dev.hyperears.integration.EarbudState
@@ -20,6 +25,32 @@ class MiLinkMediaShortcutTest {
         )).snapshot(),
         lifecycle = DeviceLifecycle(systemProfile = SystemProfileState.CONNECTED),
     )
+
+    @Test
+    fun freeClipNeedsLiveEvidenceAndOnlyRoutesItsOwnAddress() {
+        val pending = state("HUAWEI FreeClip 2", h9)
+        val id = HuaweiMiLinkPresentationIds.FREECLIP_2
+        val model = requireNotNull(pending.adapter).copy(
+            presentationId = id, batterySource = BatterySource.PRIVATE_PROTOCOL,
+        )
+        val clip = pending.copy(adapter = model)
+        assertEquals(FreeClip2CardAdapter, MiLinkCardAdapterRegistry.resolve(id))
+        assertEquals(MediaTarget.CURRENT, mediaTarget(h9, clip) { listOf(h9) })
+        assertEquals(MediaTarget.UNAVAILABLE, mediaTarget(h9, clip) { listOf(h9, xm6) })
+        val requests = mutableListOf<String>()
+        assertEquals(MediaTapResult.REQUESTED, requestMediaOutput(h9, clip, { listOf(xm6) }, requests::add))
+        assertEquals(listOf(h9), requests)
+        for (excluded in listOf(pending, clip.copy(address = xm6), clip.copy(lifecycle = DeviceLifecycle()),
+            clip.copy(adapter = model.standardIntegrationProjection()),
+            clip.copy(adapter = model.copy(resolution = AdapterResolution.FAMILY_MATCH)),
+            clip.copy(adapter = model.copy(id = "huawei-freeclip")))) {
+            assertEquals(MediaTarget.UNAVAILABLE, mediaTarget(h9, excluded) { error("invalid target") })
+        }
+        val report = EarbudBattery(left = BatteryReading(0, false), case = BatteryReading(76, false),
+            overall = BatteryReading(50, false), independentEars = true)
+        assertEquals("左 0%  盒 76%", report.compactLevels())
+        assertEquals("耳机 50%", EarbudBattery.fromAggregate(50).compactLevels())
+    }
 
     @Test
     fun cardButtonMarksOnlyTheSoleOutputAndRefusesStaleOrGroupedTargets() {

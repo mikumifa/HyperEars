@@ -21,6 +21,14 @@ class BatteryReminderPolicyTest {
     )
 
     @Test
+    fun independentLowEarIsNotMaskedByAHighGlobalReport() {
+        val report = EarbudBattery(left = BatteryReading(7, false), right = BatteryReading(63, false),
+            overall = BatteryReading(35, false), independentEars = true)
+        val notice = BatteryReminderPolicy().observe(listOf(report), HeadsetFormFactor.TWS, settings)
+        assertEquals(mapOf(BatteryComponent.LEFT to 7), notice?.levels)
+    }
+
+    @Test
     fun retainsZeroForDisplayWithoutInventingChargingOrASecondObservation() {
         val session = BatteryReminderPolicy()
         val first = session.observe(

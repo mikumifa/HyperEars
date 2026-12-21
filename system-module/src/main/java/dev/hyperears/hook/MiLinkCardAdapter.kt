@@ -88,6 +88,7 @@ internal object MiLinkCardAdapterRegistry {
         SwarmooMo3MiLinkCardAdapter,
         SonyAmbientOnlyMiLinkCardAdapter,
         SonyHeadphonesCardAdapter,
+        FreeClip2CardAdapter,
         SamsungBuds2ProMiLinkCardAdapter,
         SennheiserMomentum4MiLinkCardAdapter,
         DailingT3CardAdapter,
