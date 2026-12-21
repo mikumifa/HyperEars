@@ -3,16 +3,41 @@ package dev.hyperears.hook
 import android.annotation.SuppressLint
 import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothProfile
+import android.content.AttributionSource
 import android.content.Context
+import android.os.Binder
 import android.os.Handler
 import dev.hyperears.integration.PlatformReservedHeadsetPolicy
 import dev.hyperears.bridge.ModuleRuntimeGate
 import dev.hyperears.runtime.EarbudSessionService
 import dev.hyperears.runtime.toEarbudIdentity
 import dev.hyperears.settings.ModuleSettingsRuntime
+import dev.hyperears.presentation.SettingsArtwork
 
 internal class BluetoothProcessHook : HookContext() {
     override fun install() {
+        // Run after the platform caller and permission checks. Leave existing metadata intact.
+        runCatching {
+            val getter = findMethod(
+                "com.android.bluetooth.btservice.AdapterServiceBinder", "getMetadata",
+                BluetoothDevice::class.java, Int::class.javaPrimitiveType!!, AttributionSource::class.java,
+            )
+            require(getter.returnType == ByteArray::class.java)
+            hookAfter(getter) {
+                if (result != null || ModuleRuntimeGate.paused) return@hookAfter
+                val key = args[1] as? Int ?: return@hookAfter
+                if (key != SettingsArtwork.MAIN_ICON && key != SettingsArtwork.DEVICE_TYPE) return@hookAfter
+                val source = args[2] as? AttributionSource ?: return@hookAfter
+                if (source.packageName != SettingsArtwork.SETTINGS || source.uid != Binder.getCallingUid() ||
+                    source.uid != android.os.Process.SYSTEM_UID
+                ) return@hookAfter
+                val device = args[0] as? BluetoothDevice ?: return@hookAfter
+                runCatching {
+                    EarbudSessionService.settingsArtwork(device.address, key, Binder.getCallingPid(), source.uid)
+                }.getOrNull()?.let { result = it.toByteArray() }
+            }
+        }.onFailure { ModuleLog.debug("Bluetooth", "Optional Settings artwork unavailable") }
+
         runCatching {
             hookAfter(
                 findMethod(

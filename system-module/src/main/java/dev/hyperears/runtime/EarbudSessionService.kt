@@ -16,6 +16,7 @@ import dev.hyperears.integration.EarbudIdentity
 import dev.hyperears.integration.EarbudState
 import dev.hyperears.settings.ModuleSettings
 import dev.hyperears.settings.ModuleSettingsRuntime
+import dev.hyperears.presentation.SettingsArtwork
 import java.io.Closeable
 
 /**
@@ -47,6 +48,9 @@ internal object EarbudSessionService {
         identity: EarbudIdentity,
     ): Boolean = runtime?.connectionManager?.registerDevice(device, identity) == true
 
+    fun settingsArtwork(address: String, key: Int, pid: Int, uid: Int): String? =
+        runtime?.settingsArtwork(address, key, pid, uid)
+
     fun onPhysicalConnected(address: String) {
         runtime?.connectionManager?.onPhysicalConnected(address)
     }
@@ -70,6 +74,14 @@ internal object EarbudSessionService {
         private val context: Context,
     ) : Closeable {
         val connectionManager = EarbudConnectionManager(context)
+        fun settingsArtwork(address: String, key: Int, pid: Int, uid: Int): String? {
+            val state = connectionManager.snapshots().singleOrNull {
+                it.state.address.equals(address, ignoreCase = true)
+            }?.state ?: return null
+            val icon = SettingsArtwork.value(state, key) ?: return null
+            return icon.takeIf { SettingsArtwork.readableBy(context, pid, uid) }
+        }
+
         private val settingsSubscription = ModuleSettingsRuntime.observe(::applySettings)
         private val controlAppPresence = ControlAppPresenceRegistry(
             context = context,

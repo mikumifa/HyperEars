@@ -26,8 +26,8 @@ android {
         applicationId = "dev.hyperears"
         minSdk = 35
         targetSdk = 36
-        versionCode = 41010
-        versionName = "4.1.0+freeclip.2"
+        versionCode = 41011
+        versionName = "4.1.0+freeclip.3"
     }
 
     signingConfigs {

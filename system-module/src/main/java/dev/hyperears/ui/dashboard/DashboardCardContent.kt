@@ -25,6 +25,11 @@ import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.core.graphics.drawable.toBitmap
+import dev.hyperears.presentation.NativeArtworkLoader
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -139,14 +144,31 @@ private fun DashboardDeviceHeader(
         val statusWidth = with(density) {
             measurer.measure(AnnotatedString(connection.text), style.annotation, softWrap = false).size.width.toDp()
         } + 12.dp
+        val context = LocalContext.current
+        val artwork = session.artwork?.takeIf { maxWidth >= 280.dp }?.let { id ->
+            remember(context, id) {
+                runCatching {
+                    NativeArtworkLoader(context).load(id, id).toBitmap(144, 144).asImageBitmap()
+                }.getOrNull()
+            }
+        }
+        val iconWidth = if (artwork != null) 42.dp else 0.dp
         val statusLimit = maxWidth * 0.4f
         // Prefer the full label only when it leaves the title and its information button intact.
-        val statusText = if (statusWidth <= statusLimit && nameWidth + 32.dp + 8.dp + statusWidth <= maxWidth) {
+        val statusText = if (statusWidth <= statusLimit && nameWidth + iconWidth + 32.dp + 8.dp + statusWidth <= maxWidth) {
             connection.text
         } else {
             connection.compactText
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            if (artwork != null) {
+                Image(
+                    bitmap = artwork,
+                    contentDescription = null,
+                    modifier = Modifier.size(36.dp),
+                )
+                Spacer(Modifier.width(6.dp))
+            }
             Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
                 BasicText(
                     session.deviceName,

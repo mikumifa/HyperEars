@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!-- Optional device-local artwork. Never expose settings, layouts or identities. -->
+    <overlayable name="FreeClip2Artwork" tools:ignore="UnusedResources">
+        <policy type="public">
+            <item type="drawable" name="headset_huawei_freeclip_2" />
+            <item type="drawable" name="headset_huawei_freeclip_2_case" />
+            <item type="raw" name="headset_huawei_freeclip_2_connect" />
+            <item type="raw" name="headset_huawei_freeclip_2_left_connect" />
+            <item type="raw" name="headset_huawei_freeclip_2_right_connect" />
+        </policy>
+    </overlayable>
+</resources>

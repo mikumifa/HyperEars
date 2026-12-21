@@ -74,6 +74,16 @@
             android:exported="false"
             android:theme="@android:style/Theme.NoDisplay" />
 
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="dev.hyperears.art"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/settings_artwork_paths" />
+        </provider>
+
         <receiver
             android:name=".presentation.BatteryReminderReceiver"
             android:exported="true"

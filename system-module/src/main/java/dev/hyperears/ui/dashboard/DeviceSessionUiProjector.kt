@@ -9,6 +9,8 @@ import dev.hyperears.integration.BatteryReading
 import dev.hyperears.integration.BatterySource
 import dev.hyperears.integration.ControlOwnership
 import dev.hyperears.integration.HeadsetFormFactor
+import dev.hyperears.integration.HeadsetArtworkId
+import dev.hyperears.hook.modelArtwork
 import dev.hyperears.integration.NoiseMode
 import dev.hyperears.integration.PrivateTransportState
 import dev.hyperears.integration.ProtocolHandshakeState
@@ -28,6 +30,7 @@ data class DeviceSessionUiModel(
     val miLinkNodes: List<DeviceIntegrationNodeUiModel>,
     val miLinkObservations: List<DeviceObservationUiModel>,
     val sessionHistory: List<SessionEvent>?,
+    val artwork: HeadsetArtworkId? = null,
 )
 
 data class DashboardInfoField(val label: String, val value: String)
@@ -94,6 +97,7 @@ object DeviceSessionUiProjector {
             ).map { kind -> DeviceIntegrationNodeUiModel(kind, observations.any { it.kind == kind }) },
             miLinkObservations = observations,
             sessionHistory = session.sessionHistory,
+            artwork = state.modelArtwork(),
         )
     }
 

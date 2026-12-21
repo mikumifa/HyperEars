@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.SharedPreferences
 import dev.hyperears.integration.EarbudAdapterRegistry
 import dev.hyperears.settings.ModuleSettingsStore
+import dev.hyperears.presentation.SettingsArtwork
 import io.github.libxposed.service.XposedService
 import io.github.libxposed.service.XposedServiceHelper
 import java.util.concurrent.CopyOnWriteArraySet
@@ -32,6 +33,10 @@ class HyperEarsApplication : Application(), XposedServiceHelper.OnServiceListene
         XposedServiceHelper.registerListener(this)
         applicationScope.launch {
             EarbudAdapterRegistry.preloadCatalog()
+        }
+        applicationScope.launch(Dispatchers.IO) {
+            runCatching { SettingsArtwork.prepare(this@HyperEarsApplication) }
+                .onFailure { android.util.Log.w("HyperEars", "Settings artwork unavailable", it) }
         }
     }
 
