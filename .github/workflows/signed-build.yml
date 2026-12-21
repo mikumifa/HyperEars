@@ -3,6 +3,11 @@ name: Signed build
 on:
   workflow_dispatch:
   workflow_call:
+    secrets:
+      RELEASE_KEYSTORE_BASE64:
+        required: true
+      RELEASE_KEYSTORE_PASSWORD:
+        required: true
     inputs:
       prepare_release:
         type: boolean

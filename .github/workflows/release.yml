@@ -21,6 +21,9 @@ jobs:
   package:
     if: github.repository == 'mikumifa/HyperEars' && github.ref == 'refs/heads/main'
     uses: ./.github/workflows/signed-build.yml
+    secrets:
+      RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+      RELEASE_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
     with:
       prepare_release: ${{ !inputs.artifact_only }}
 
