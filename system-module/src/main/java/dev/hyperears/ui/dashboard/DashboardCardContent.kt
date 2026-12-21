@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Bolt
@@ -52,6 +53,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import dev.hyperears.R
 
 /** Both renderers share the hierarchy and interactions, with colors supplied by their theme. */
@@ -173,6 +175,11 @@ private fun DashboardDeviceHeader(
                 BasicText(
                     session.deviceName,
                     style = titleStyle,
+                    autoSize = if (artwork == null) null else TextAutoSize.StepBased(
+                        minFontSize = 14.sp,
+                        maxFontSize = titleStyle.fontSize,
+                        stepSize = 0.5.sp,
+                    ),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false).semantics { heading() },
