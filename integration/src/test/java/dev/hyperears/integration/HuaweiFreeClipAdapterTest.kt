@@ -170,6 +170,19 @@ class HuaweiFreeClipAdapterTest {
         }
     }
 
+    @Test
+    fun provisionalReadingWaitsOnlyUntilReportOrDeadlineForThisModel() {
+        val initial = adapter.snapshot()
+        assertEquals(4000L, initial.componentBatteryGraceMs(0))
+        assertEquals(1L, initial.componentBatteryGraceMs(3999))
+        assertEquals(0L, initial.componentBatteryGraceMs(4000))
+        assertEquals(0L, initial.componentBatteryGraceMs(-1))
+        assertEquals(0L, initial.standardIntegrationProjection().componentBatteryGraceMs(100))
+        assertEquals(0L, HuaweiFreeClipAdapter().snapshot().componentBatteryGraceMs(100))
+        adapter.receive(batteryFrame())
+        assertEquals(0L, adapter.snapshot().componentBatteryGraceMs(100))
+    }
+
     private fun batteryFrame(): ByteArray = HuaweiFreebudsSppCodec.packet(
         0x0108,
         listOf(

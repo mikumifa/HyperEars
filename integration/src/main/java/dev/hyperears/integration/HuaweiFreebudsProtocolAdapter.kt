@@ -157,6 +157,14 @@ internal class HuaweiFreeClip2Adapter : HuaweiFreebudsProtocolAdapter(
     }
 }
 
+/** Let the first valid report win over the provisional Android reading, within one connection. */
+fun AdapterSnapshot.componentBatteryGraceMs(ageMs: Long): Long {
+    if (id != HuaweiFreeClip2Adapter.ID || resolution != AdapterResolution.EXACT_MATCH ||
+        !privateProtocolRequired || batterySource != BatterySource.SYSTEM_AGGREGATE || ageMs !in 0L..3_999L
+    ) return 0L
+    return 4_000L - ageMs
+}
+
 object HuaweiMiLinkPresentationIds {
     val FREECLIP_2 = MiLinkCardPresentationId("huawei-freeclip-2")
 

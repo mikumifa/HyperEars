@@ -27,6 +27,7 @@ import dev.hyperears.hook.ModuleLog
 import dev.hyperears.hook.maskBluetoothAddress
 import dev.hyperears.integration.EarbudState
 import dev.hyperears.integration.StandardControlRequest
+import dev.hyperears.integration.componentBatteryGraceMs
 import dev.hyperears.settings.HeadsetConnectionPresentation
 import dev.hyperears.settings.ModuleSettingsRuntime
 import java.util.UUID
@@ -394,6 +395,19 @@ internal class NativePresentationRuntime(
         if (!allowTransient || record.metadata.replay ||
             settings.headsetConnectionPresentation == HeadsetConnectionPresentation.OFF) return
         attemptPresentation(record) {
+            // A transient template is selected only once. Give component telemetry a bounded
+            // head start, without delaying a real report, an explicit preview or a notification.
+            val age = SystemClock.elapsedRealtime() - record.metadata.connection.connectedAtElapsedMs
+            val delay = record.state.adapter?.componentBatteryGraceMs(age) ?: 0L
+            if (delay > 0L) {
+                val selection = settings.headsetConnectionPresentation
+                handler.postDelayed({
+                    if (records[p.address] === record && record.producer.isBinderAlive &&
+                        settings.headsetConnectionPresentation == selection
+                    ) render(record, allowTransient = true)
+                }, delay)
+                return@attemptPresentation false
+            }
             present(record, settings.headsetConnectionPresentation) == NativePresentationResult.SUBMITTED
         }
     }
