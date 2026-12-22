@@ -129,22 +129,33 @@ internal object SettingsArtwork {
 
     fun value(state: EarbudState, key: Int): String? = modelFor(state)?.value(state, key)
 
+    /** Only current protocol fields, never retained case charge or duplicated platform percentages. */
+    data class Levels(val left: Int?, val right: Int?, val case: Int?) {
+        val summary: Int? get() = listOfNotNull(left, right).minOrNull()
+    }
+
+    fun levels(state: EarbudState): Levels? {
+        if (modelFor(state) == null || !state.connected || state.lifecycle.externalControlApp != null ||
+            state.adapter?.batterySource != BatterySource.PRIVATE_PROTOCOL
+        ) return null
+        val battery = state.battery
+        if (battery.displayAggregate || (!battery.left.available && !battery.right.available)) return null
+        return Levels(battery.left.percent, battery.right.percent, battery.case.percent)
+    }
+
     private fun Model.value(state: EarbudState, key: Int): String? {
         // The generic type also provides a single-image fallback if the split icons are unavailable.
         if (key == MAIN_ICON) return BASE + mainFile
         if (key == DEVICE_TYPE) return "Default"
-        val battery = state.battery
-        if (state.adapter?.batterySource != BatterySource.PRIVATE_PROTOCOL || battery.displayAggregate ||
-            (!battery.left.available && !battery.right.available)
-        ) return null
+        val levels = levels(state) ?: return null
         return when (key) {
             UNTETHERED -> "true"
             LEFT_ICON -> BASE + leftFile
             RIGHT_ICON -> BASE + rightFile
             CASE_ICON -> BASE + caseFile
-            LEFT_LEVEL -> battery.left.percent?.toString()
-            RIGHT_LEVEL -> battery.right.percent?.toString()
-            CASE_LEVEL -> battery.case.percent?.toString()
+            LEFT_LEVEL -> levels.left?.toString()
+            RIGHT_LEVEL -> levels.right?.toString()
+            CASE_LEVEL -> levels.case?.toString()
             else -> null
         }
     }

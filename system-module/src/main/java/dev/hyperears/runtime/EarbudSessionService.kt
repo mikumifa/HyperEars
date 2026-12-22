@@ -51,6 +51,9 @@ internal object EarbudSessionService {
     fun settingsArtwork(address: String, key: Int, pid: Int, uid: Int): String? =
         runtime?.settingsArtwork(address, key, pid, uid)
 
+    fun settingsBattery(address: String): Int? =
+        runtime?.connectionManager?.settingsState(address)?.let { SettingsArtwork.levels(it)?.summary }
+
     fun onPhysicalConnected(address: String) {
         runtime?.connectionManager?.onPhysicalConnected(address)
     }
@@ -75,9 +78,7 @@ internal object EarbudSessionService {
     ) : Closeable {
         val connectionManager = EarbudConnectionManager(context)
         fun settingsArtwork(address: String, key: Int, pid: Int, uid: Int): String? {
-            val state = connectionManager.snapshots().singleOrNull {
-                it.state.address.equals(address, ignoreCase = true)
-            }?.state ?: return null
+            val state = connectionManager.settingsState(address) ?: return null
             return SettingsArtwork.query(context, pid, uid, state, key)
         }
 

@@ -23,6 +23,7 @@ import dev.hyperears.integration.ProtocolHandshakeState
 import dev.hyperears.integration.SystemProfileState
 import dev.hyperears.integration.TransportReadiness
 import dev.hyperears.presentation.HeadsetConnection
+import dev.hyperears.presentation.SettingsArtwork
 import dev.hyperears.presentation.BatteryReminderPolicy
 import dev.hyperears.presentation.BatteryReminderReceiver
 import dev.hyperears.presentation.NativeAdmission
@@ -71,6 +72,7 @@ internal class EarbudConnectionManager(
     private data class Removal(
         val record: SessionRecord,
         val finalSnapshot: Snapshot,
+        val refreshSettings: Boolean,
     )
 
     private data class AdapterReconfiguration(
@@ -142,6 +144,11 @@ internal class EarbudConnectionManager(
 
     @Volatile
     private var closed = false
+
+    fun settingsState(address: String): EarbudState? = synchronized(lifecycleLock) {
+        if (closed || modulePaused) return@synchronized null
+        sessions[normalizeAddress(address)]?.state?.takeIf { it.address.equals(address, ignoreCase = true) }
+    }
 
     fun snapshots(): List<Snapshot> = synchronized(lifecycleLock) {
         knownDevices.values.toList()
@@ -451,7 +458,7 @@ internal class EarbudConnectionManager(
         update: EarbudDeviceSession.Snapshot,
         batteryObservations: List<EarbudBattery>,
     ) {
-        val snapshot = synchronized(lifecycleLock) {
+        val (snapshot, refreshSettings) = synchronized(lifecycleLock) {
             val key = normalizeAddress(session.address)
             val record = sessions[key]?.takeIf { it.session === session }
                 ?: return
@@ -471,11 +478,14 @@ internal class EarbudConnectionManager(
                 else -> null
             }
             dispatchReminder(record, projected, notice)
-            updateStateLocked(key, record, projected.copy(
+            val previous = record.state
+            val next = updateStateLocked(key, record, projected.copy(
                 retainedCasePercent = retainedCaseFor(record, projected),
-            ))
-        } ?: return
+            )) ?: return
+            next to (SettingsArtwork.levels(previous) != SettingsArtwork.levels(next.state))
+        }
         publish(snapshot)
+        if (refreshSettings) BluetoothSystemBattery.refreshSettings(appContext, session.device)
     }
 
     private fun retainedCaseFor(record: SessionRecord, state: EarbudState): Int? =
@@ -529,11 +539,12 @@ internal class EarbudConnectionManager(
                 revision = record.state.revision + 1,
                 retainedCasePercent = null,
             )
+            val refreshSettings = SettingsArtwork.levels(record.state) != null
             record.state = ended
             lastRevisions[key] = ended.revision
             val finalSnapshot = snapshotLocked(ended, record.token)
             knownDevices[key] = finalSnapshot
-            Removal(record, finalSnapshot)
+            Removal(record, finalSnapshot, refreshSettings)
         }
     }
 
@@ -541,6 +552,7 @@ internal class EarbudConnectionManager(
         removals.forEach { removal ->
             removal.record.session.close()
             publish(removal.finalSnapshot)
+            if (removal.refreshSettings) BluetoothSystemBattery.refreshSettings(appContext, removal.record.session.device)
             ModuleLog.debug(
                 COMPONENT,
                 "unregistered ${maskBluetoothAddress(removal.record.session.address)}",

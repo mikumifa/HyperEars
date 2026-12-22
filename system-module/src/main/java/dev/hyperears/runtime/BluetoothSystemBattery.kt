@@ -2,7 +2,10 @@ package dev.hyperears.runtime
 
 import android.annotation.SuppressLint
 import android.bluetooth.BluetoothDevice
+import android.content.Context
 import android.content.Intent
+import dev.hyperears.hook.ModuleLog
+import dev.hyperears.presentation.SettingsArtwork
 
 /**
  * Android Bluetooth's cached, device-wide headset battery.
@@ -28,6 +31,18 @@ internal object BluetoothSystemBattery {
                 .apply { isAccessible = true }
                 .invoke(device) as? Int
         }.getOrNull().validLevel()
+
+    // Settings' BatteryLevelChangedHandler uses only EXTRA_DEVICE and re-queries the service.
+    // Never broadcast the private level globally or feed it into our own aggregate receiver.
+    fun refreshSettings(context: Context, device: BluetoothDevice) {
+        runCatching {
+            val refresh = Intent(ACTION_LEVEL_CHANGED)
+                .setPackage(SettingsArtwork.SETTINGS)
+                .addFlags(Intent.FLAG_RECEIVER_REGISTERED_ONLY)
+                .putExtra(EXTRA_DEVICE, device)
+            context.sendBroadcast(refresh, android.Manifest.permission.BLUETOOTH_CONNECT)
+        }.onFailure { ModuleLog.debug("Bluetooth", "Settings battery refresh unavailable") }
+    }
 
     fun device(intent: Intent): BluetoothDevice? =
         intent.getParcelableExtra(EXTRA_DEVICE, BluetoothDevice::class.java)

@@ -30,12 +30,14 @@ class SettingsArtworkTest {
             left = BatteryReading(100, false), right = BatteryReading(99, false), case = BatteryReading(72, false),
         ))
         val current = live.copy(adapter = pro)
+        assertEquals(99, SettingsArtwork.levels(current)?.summary)
         val base = "content://dev.hyperears.art/model/freebudspro5"
         val allowed = listOf(".png", "-left.png", "-right.png", "-case.png").map { base + it }
         assertEquals(allowed, listOf(5, 7, 8, 9).map { SettingsArtwork.query(current, it, allowed::contains) })
         assertEquals(listOf("100", "99", "72"), (10..12).map { SettingsArtwork.query(current, it, allowed::contains) })
         assertEquals("true", SettingsArtwork.query(current, 6, allowed::contains))
         val wrong = current.copy(adapter = pro.copy(artwork = model.artwork))
+        assertNull(SettingsArtwork.levels(wrong))
         for (key in 5..12) {
             assertNull(SettingsArtwork.query(live, key, allowed::contains))
             assertNull(SettingsArtwork.query(current, key) { it.contains("freeclip2") })
@@ -67,6 +69,51 @@ class SettingsArtworkTest {
     private fun reported(battery: EarbudBattery) = clip.copy(
         adapter = model.copy(batterySource = BatterySource.PRIVATE_PROTOCOL),
     ).withFeature(BatteryFeatureState(battery))
+
+    @Test
+    fun summaryUsesOnlyAvailableEarsEvenWhenOverallOrCaseDisagree() {
+        fun summary(l: Int?, r: Int?) = SettingsArtwork.levels(reported(EarbudBattery(
+            overall = BatteryReading(100, false),
+            left = BatteryReading(l, false), right = BatteryReading(r, false),
+            case = BatteryReading(3, false), independentEars = true,
+        )))?.summary
+        assertEquals(96, summary(97, 96))
+        assertEquals(96, summary(96, 97))
+        assertEquals(0, summary(0, 90))
+        assertEquals(85, summary(85, null))
+        assertEquals(73, summary(null, 73))
+        assertNull(summary(null, null))
+        assertNull(SettingsArtwork.levels(reported(EarbudBattery.fromAggregate(100))))
+    }
+
+    @Test
+    fun invalidSessionsAndFallbackNeverSupplyPreciseLevels() {
+        val live = reported(EarbudBattery(left = BatteryReading(96, false)))
+        val adapter = requireNotNull(live.adapter)
+        for (state in listOf(
+            live.copy(lifecycle = DeviceLifecycle()),
+            live.copy(lifecycle = live.lifecycle.copy(protocolHandshake = ProtocolHandshakeState.PENDING)),
+            live.copy(lifecycle = live.lifecycle.copy(privateTransport = PrivateTransportState.IDLE)),
+            live.copy(lifecycle = live.lifecycle.copy(
+                controlOwnership = ControlOwnership.EXTERNAL_APP,
+                externalControlApp = ControlAppSpec("test.vendor", "Vendor"),
+            )),
+            live.copy(adapter = adapter.copy(resolution = AdapterResolution.FAMILY_MATCH)),
+            live.copy(adapter = adapter.copy(batterySource = BatterySource.SYSTEM_AGGREGATE)),
+        )) assertNull(SettingsArtwork.levels(state))
+    }
+
+    @Test
+    fun refreshTracksEachVisibleComponentEvenIfTheMinimumIsUnchanged() {
+        fun levels(l: Int, box: Int, rev: Long = 1) = SettingsArtwork.levels(reported(EarbudBattery(
+            left = BatteryReading(l, false), right = BatteryReading(90, false), case = BatteryReading(box, true),
+        )).copy(revision = rev))
+        val before = levels(97, 68)
+        assertEquals(before, levels(97, 68, 2))
+        assertNotEquals(before, levels(96, 68))
+        assertNotEquals(before, levels(97, 67))
+        assertEquals(before?.summary, levels(96, 68)?.summary)
+    }
 
     @Test
     fun publishesSeparateProductImagesAndLivePercentagesOnly() {
