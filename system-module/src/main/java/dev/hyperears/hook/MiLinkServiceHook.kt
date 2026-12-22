@@ -88,6 +88,7 @@ internal class MiLinkServiceHook : HookContext() {
     private var headsetDetailExtension: MiLinkHeadsetDetailExtension? = null
 
     private var nearbyBattery: MiLinkNearbyBattery? = null
+    private val foldedCard = MiLinkFoldedCard()
 
     override fun install() {
         settingsSubscription = ModuleSettingsRuntime.observe { updated ->
@@ -144,6 +145,7 @@ internal class MiLinkServiceHook : HookContext() {
         hookHeadsetPresentationMetadata()
         hookHeadsetDetailExtension()
         if (Application.getProcessName() == "$packageName:ui") {
+            hookFoldedCardRequest()
             hookDeviceIcons()
             hookNearbyHeadsetIcons()
         }
@@ -195,6 +197,38 @@ internal class MiLinkServiceHook : HookContext() {
         }.onFailure { ModuleLog.warn("MiLinkUi", "optional nearby card binding unavailable", it) }
     }
 
+    /** MiLink 18.2.5.0.2611242004 checks this per-request parcel before selecting the card.
+     * The same DeviceInfo flows to onCreateViewByDeviceInfo. Never edit the provider or registry.
+     */
+    private fun hookFoldedCardRequest() {
+        runCatching {
+            val host = "com.miui.circulate.world.MLCardViewHostService"
+            val info = findClass("com.miui.circulate.device.api.DeviceInfo")
+            val checkCard = findMethod(host, "W", info)
+            val nativeHeadset = findMethod(host, "n0", String::class.java)
+            require(checkCard.returnType == Boolean::class.javaPrimitiveType &&
+                nativeHeadset.returnType == Boolean::class.javaPrimitiveType)
+            val type = info.getDeclaredField("deviceType").apply { isAccessible = true }
+            require(type.type == String::class.java)
+            val id = info.getMethod("getId")
+            val mac = info.getMethod("getMac")
+            val category = info.getMethod("getCategory")
+            hookBefore(checkCard) {
+                if (ModuleRuntimeGate.paused) return@hookBefore
+                val request = args.firstOrNull() ?: return@hookBefore
+                runCatching route@{
+                    val address = id.invoke(request) as? String ?: return@route
+                    if (!isBluetoothAddress(address) || deviceOwnership.isSystemOwned(address)) return@route
+                    val restore = foldedCard.shouldRestore(
+                        category.invoke(request) as? String, type.get(request) as? String,
+                        address, mac.invoke(request) as? String, ProcessStateStore.snapshots(),
+                    ) { nativeHeadset.invoke(instance, it) == true }
+                    if (restore) type.set(request, "third_headset")
+                }.onFailure { ModuleLog.debug("MiLinkUi", "folded card request unchanged") }
+            }
+        }.onFailure { ModuleLog.warn("MiLinkUi", "optional folded card routing unavailable", it) }
+    }
+
     /** Supply the control center's own resource-icon format at MiLink's read boundary. */
     private fun hookDeviceIcons() {
         runCatching {
@@ -216,7 +250,7 @@ internal class MiLinkServiceHook : HookContext() {
                     val states = ProcessStateStore.snapshots().filter {
                         it.sessionActive && it.address?.let(deviceOwnership::isSystemOwned) == false
                     }
-                    result = MiLinkIconCursor.wrap(cursor, host, states)
+                    result = MiLinkIconCursor.wrap(cursor, host, states, foldedCard)
                 }.onFailure { ModuleLog.debug("MiLink", "device icon projection unavailable") }
             }
         }.onFailure { ModuleLog.warn("MiLink", "optional device icon provider unavailable", it) }
@@ -867,6 +901,7 @@ internal class MiLinkServiceHook : HookContext() {
         }
         ProcessStateStore.clear()
         nearbyBattery?.clear()
+        foldedCard.clear()
     }
 
     private fun handleStateChanged(intent: Intent) {
@@ -887,6 +922,7 @@ internal class MiLinkServiceHook : HookContext() {
         state.address?.let {
             val normalized = normalizeAddress(it)
             val systemOwned = deviceOwnership.isSystemOwned(it)
+            if (systemOwned || !state.sessionActive) foldedCard.forget(it)
             nearbyBattery?.refresh(it, if (systemOwned) EarbudState() else state)
             if (state.sessionActive && !systemOwned) {
                 knownAddresses += normalized
@@ -929,6 +965,7 @@ internal class MiLinkServiceHook : HookContext() {
             pendingStages.remove(normalized)
         }
         headsetDetailExtension?.unbind(address)
+        foldedCard.forget(address)
         nearbyBattery?.refresh(address, EarbudState())
         ModuleLog.debug(
             "MiLink",

@@ -26,6 +26,48 @@ class MiLinkNearbyBatteryTest {
     private val both = listOf(clip, pro)
 
     @Test
+    fun foldedCardFollowsTheProjectedAddressAcrossBothMediaSwitches() {
+        val route = MiLinkFoldedCard()
+        val a = requireNotNull(clip.address)
+        val b = requireNotNull(pro.address)
+        for ((primary, secondary) in listOf(a to b, b to a, a to b)) {
+            route.onTypeRead(primary, false)
+            route.onTypeRead(secondary, true)
+            for (states in listOf(both, both.reversed())) {
+                assertFalse(route.shouldRestore("nearby", "headset", primary, null, states) { false })
+                assertTrue(route.shouldRestore("nearby", "headset", secondary, null, states) { false })
+                assertFalse(route.shouldRestore("nearby", "headset", secondary, null, states) { true })
+            }
+        }
+    }
+
+    @Test
+    fun foldedCardIgnoresUnprojectedStaleAmbiguousOrUnrelatedRequests() {
+        val route = MiLinkFoldedCard()
+        val b = requireNotNull(pro.address)
+        fun restore(
+            id: String? = b, mac: String? = null, category: String = "nearby",
+            type: String = "headset", states: List<EarbudState> = both,
+        ) = route.shouldRestore(category, type, id, mac, states) { false }
+        assertFalse(restore())
+        route.onTypeRead(b.replace(":", "").lowercase(), true)
+        assertTrue(restore())
+        assertFalse(restore(mac = clip.address))
+        assertFalse(restore(id = null, mac = b))
+        assertFalse(restore(id = pro.deviceName, mac = b))
+        assertFalse(restore(type = "third_headset"))
+        assertFalse(restore(category = "mijia"))
+        assertFalse(restore(states = both + pro))
+        assertFalse(restore(states = listOf(clip)))
+        assertFalse(restore(states = listOf(pro.copy(lifecycle = DeviceLifecycle()))))
+        route.forget(b)
+        assertFalse(restore())
+        route.onTypeRead(b, true)
+        route.clear()
+        assertFalse(restore())
+    }
+
+    @Test
     fun twoAddressesInEitherOrderKeepTheirOwnLevelsAndFlags() {
         for (states in listOf(both, both.reversed())) {
             val a = states.batteryForRow("nearby", "third_headset", null, "0200000000ab")

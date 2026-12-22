@@ -34,14 +34,16 @@ internal fun List<EarbudState>.artworkForRow(mac: String?, id: String?, title: S
     return state?.modelArtwork()
 }
 
+internal fun nearbyAddress(mac: String?, id: String?): String? =
+    listOfNotNull(mac, id).filter(addressPattern::matches)
+        .map { it.compactAddress().uppercase() }.distinct().singleOrNull()
+
 /** Unlike artwork, battery readings require a unique address. Do not fall back to the title. */
 internal fun List<EarbudState>.batteryForRow(
     category: String?, type: String?, mac: String?, id: String?,
 ): NearbyBattery? {
     if (category != "nearby" || type != "third_headset") return null
-    val keys = listOfNotNull(mac, id).filter(addressPattern::matches)
-        .map { it.compactAddress().uppercase() }.distinct()
-    val address = keys.singleOrNull() ?: return null
+    val address = nearbyAddress(mac, id) ?: return null
     return singleOrNull { it.address?.compactAddress().equals(address, ignoreCase = true) }?.nearbyBattery()
 }
 
@@ -49,6 +51,7 @@ internal fun List<EarbudState>.batteryForRow(
 internal class MiLinkIconCursor private constructor(
     cursor: Cursor,
     private val icon: Int,
+    private val foldedCard: MiLinkFoldedCard,
     private val states: List<EarbudState>,
     private val icons: Map<HeadsetArtworkId, String>,
 ) : CursorWrapper(cursor) {
@@ -83,11 +86,21 @@ internal class MiLinkIconCursor private constructor(
             }.getOrNull()
             if (replacement != null) return replacement
         }
-        return runCatching { projected(columnIndex) }.getOrNull() ?: super.getString(columnIndex)
+        val replacement = runCatching { projected(columnIndex) }.getOrNull()
+        if (type >= 0 && columnIndex == type) {
+            runCatching {
+                if (field(category) == "nearby") {
+                    nearbyAddress(field(mac), field(id))?.let { foldedCard.onTypeRead(it, replacement != null) }
+                }
+            }
+        }
+        return replacement ?: super.getString(columnIndex)
     }
 
     companion object {
-        fun wrap(cursor: Cursor, context: Context, states: List<EarbudState>): Cursor {
+        fun wrap(
+            cursor: Cursor, context: Context, states: List<EarbudState>, foldedCard: MiLinkFoldedCard,
+        ): Cursor {
             val names = states.mapNotNull(EarbudState::modelArtwork).distinct()
             if (names.isEmpty()) return cursor
             val icon = cursor.getColumnIndex("icon")
@@ -98,7 +111,7 @@ internal class MiLinkIconCursor private constructor(
                 if (resource == 0) return@mapNotNull null
                 name to """{"t":1,"d":{"pkg":"${ModuleContract.MODULE_PACKAGE}","id":$resource}}"""
             }.toMap()
-            return if (icons.isEmpty()) cursor else MiLinkIconCursor(cursor, icon, states, icons)
+            return if (icons.isEmpty()) cursor else MiLinkIconCursor(cursor, icon, foldedCard, states, icons)
         }
     }
 }
