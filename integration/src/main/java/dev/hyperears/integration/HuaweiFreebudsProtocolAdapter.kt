@@ -157,20 +157,55 @@ internal class HuaweiFreeClip2Adapter : HuaweiFreebudsProtocolAdapter(
     }
 }
 
+/** HUAWEI FreeBuds Pro 5 (T0023). Battery and mode support require independent reports. */
+internal class HuaweiFreeBudsPro5Adapter : HuaweiFreebudsProtocolAdapter(
+    endpointPrefix = "huawei-freebuds-pro-5",
+    channelNumbers = listOf(1),
+    profile = HUAWEI_FAMILY_PROFILE.copy(preferComponentBattery = true),
+) {
+    override val id: String = ID
+    override val displayName: String = "HUAWEI FreeBuds Pro 5"
+    override val artwork = HeadsetArtwork(
+        HeadsetArtworkId("headset_huawei_freebuds_pro_5"),
+        HeadsetArtworkId("headset_huawei_freebuds_pro_5_case"),
+    )
+    override val miLinkCardPresentationId: MiLinkCardPresentationId?
+        get() = HuaweiMiLinkPresentationIds.FREEBUDS_PRO_5.takeIf {
+            effectiveBatterySource() == BatterySource.PRIVATE_PROTOCOL
+        }
+    override val resolution: AdapterResolution = AdapterResolution.EXACT_MATCH
+
+    override fun matches(identity: EarbudIdentity): Boolean =
+        super.matches(identity) &&
+            normalizeDeviceName(identity.deviceName.orEmpty()) in MODEL_NAMES
+
+    companion object {
+        const val ID = "huawei-freebuds-pro-5"
+        private val MODEL_NAMES = setOf("huaweifreebudspro5", "freebudspro5")
+    }
+}
+
 /** Let the first valid report win over the provisional Android reading, within one connection. */
 fun AdapterSnapshot.componentBatteryGraceMs(ageMs: Long): Long {
-    if (id != HuaweiFreeClip2Adapter.ID || resolution != AdapterResolution.EXACT_MATCH ||
+    if (HuaweiMiLinkPresentationIds.forModel(id) == null || resolution != AdapterResolution.EXACT_MATCH ||
         !privateProtocolRequired || batterySource != BatterySource.SYSTEM_AGGREGATE || ageMs !in 0L..3_999L
     ) return 0L
     return 4_000L - ageMs
 }
 
 object HuaweiMiLinkPresentationIds {
-    val FREECLIP_2 = MiLinkCardPresentationId("huawei-freeclip-2")
+    val FREECLIP_2 = MiLinkCardPresentationId(HuaweiFreeClip2Adapter.ID)
+    val FREEBUDS_PRO_5 = MiLinkCardPresentationId(HuaweiFreeBudsPro5Adapter.ID)
+
+    internal fun forModel(id: String): MiLinkCardPresentationId? = when (id) {
+        HuaweiFreeClip2Adapter.ID -> FREECLIP_2
+        HuaweiFreeBudsPro5Adapter.ID -> FREEBUDS_PRO_5
+        else -> null
+    }
 
     fun supportsMediaShortcut(adapter: AdapterSnapshot): Boolean =
-        adapter.id == HuaweiFreeClip2Adapter.ID && adapter.resolution == AdapterResolution.EXACT_MATCH &&
-            adapter.presentationId == FREECLIP_2 && adapter.batterySource == BatterySource.PRIVATE_PROTOCOL &&
+        adapter.resolution == AdapterResolution.EXACT_MATCH && adapter.presentationId != null &&
+            adapter.presentationId == forModel(adapter.id) && adapter.batterySource == BatterySource.PRIVATE_PROTOCOL &&
             adapter.capabilities.audioHandoff
 }
 

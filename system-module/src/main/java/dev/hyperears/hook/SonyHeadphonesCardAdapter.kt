@@ -30,6 +30,10 @@ internal object FreeClip2CardAdapter : MediaHeadsetCardAdapter(
     HuaweiMiLinkPresentationIds.FREECLIP_2, componentBattery = true, noiseRow = false,
 )
 
+internal object FreeBudsPro5CardAdapter : MediaHeadsetCardAdapter(
+    HuaweiMiLinkPresentationIds.FREEBUDS_PRO_5, componentBattery = true,
+)
+
 internal fun EarbudBattery.compactLevels(): String = buildList {
     if (displayAggregate) {
         add("耳机 ${overall.percent}%")
@@ -46,6 +50,25 @@ internal abstract class MediaHeadsetCardAdapter(
     private val componentBattery: Boolean = false,
     private val noiseRow: Boolean = true,
 ) : MiLinkCardAdapter {
+    private fun fitComponentTitle(title: TextView): (() -> Unit)? {
+        if (!componentBattery) return null
+        // The two header buttons reduce the space left for a long retail name.
+        val originalSize = title.textSize
+        val fitTitle = View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            val space = title.width - title.compoundPaddingLeft - title.compoundPaddingRight
+            val measured = title.paint.measureText(title.text.toString())
+            if (space > 0 && measured > space && title.textSize > originalSize * 0.75f) {
+                title.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,
+                    (title.textSize * (space - 2) / measured).coerceAtLeast(originalSize * 0.75f))
+            }
+        }
+        title.addOnLayoutChangeListener(fitTitle)
+        return {
+            title.removeOnLayoutChangeListener(fitTitle)
+            title.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, originalSize)
+        }
+    }
+
     private val modes = listOf(
         Triple(NoiseMode.TRANSPARENCY, "headset_transparency_selector", "clear"),
         Triple(NoiseMode.ANC, "headset_noise_cancel_selector", "noise_cancel"),
@@ -154,17 +177,7 @@ internal abstract class MediaHeadsetCardAdapter(
         root.layoutParams = root.layoutParams.apply { this.height = expanded }
         // The basic card's stock listener goes directly to system Bluetooth settings.
         val settings = if (componentBattery) root.findMiLinkView("circulate_bluetooth_card_more_setting") else null
-        // The two header buttons reduce the space left for a long retail name.
-        val originalSize = title.textSize
-        val fitTitle = View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
-            val space = title.width - title.compoundPaddingLeft - title.compoundPaddingRight
-            val measured = title.paint.measureText(title.text.toString())
-            if (space > 0 && measured > space && title.textSize > originalSize * 0.75f) {
-                title.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,
-                    (title.textSize * (space - 2) / measured).coerceAtLeast(originalSize * 0.75f))
-            }
-        }
-        if (componentBattery) title.addOnLayoutChangeListener(fitTitle)
+        val restoreTitle = fitComponentTitle(title)
         // Keep the original button and listener available for host rebinds.
         val replacement = (settings as? android.widget.Button)?.let { original ->
             val parent = original.parent as? ViewGroup ?: return@let null
@@ -220,10 +233,7 @@ internal abstract class MediaHeadsetCardAdapter(
             }
 
             override fun unbind() {
-                if (componentBattery) {
-                    title.removeOnLayoutChangeListener(fitTitle)
-                    title.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, originalSize)
-                }
+                restoreTitle?.invoke()
                 replacement?.invoke()
                 audio.unbind()
                 output?.unbind()
@@ -287,6 +297,7 @@ internal abstract class MediaHeadsetCardAdapter(
                 it.bind(root)
             }
         } else null
+        val restoreTitle = (title as? TextView)?.let(::fitComponentTitle)
         val output = MiLinkMediaButton.attach(button, address, env) { spatial?.refresh() }
         return object : MiLinkCardBinding {
             override fun render(state: EarbudState) {
@@ -298,6 +309,7 @@ internal abstract class MediaHeadsetCardAdapter(
             override fun unbind() {
                 output?.unbind()
                 spatial?.unbind(root)
+                restoreTitle?.invoke()
                 if (row.parent !== parent || header.parent !== row) return
                 row.removeView(header)
                 parent.removeView(row)

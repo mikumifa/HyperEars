@@ -15,9 +15,14 @@ class NativePresentationModelTest {
     ).withFeature(BatteryFeatureState(battery))
 
     @Test
-    fun freeClipProjectsOneSidedTelemetryAndResolvesAllThreeIslandSlots() {
+    fun huaweiModelsProjectOneSidedTelemetryAndResolveAllThreeIslandSlots() {
+        verifySlots("FreeClip 2", "headset_huawei_freeclip_2")
+        verifySlots("FreeBuds Pro 5", "headset_huawei_freebuds_pro_5")
+    }
+
+    private fun verifySlots(name: String, base: String) {
         val model = requireNotNull(EarbudAdapterRegistry.resolve(
-            EarbudIdentity(deviceName = "FreeClip 2", standardHeadset = true),
+            EarbudIdentity(deviceName = name, standardHeadset = true),
         )).snapshot()
         val report = EarbudBattery(left = BatteryReading(0, false), case = BatteryReading(77, false),
             overall = BatteryReading(60, false), independentEars = true)
@@ -29,7 +34,6 @@ class NativePresentationModelTest {
         assertEquals(0, p.left.percent)
         assertNull(p.right.percent)
         assertEquals(77, p.chargingCase.percent)
-        val base = "headset_huawei_freeclip_2"
         assertEquals(base, p.artwork.headset.value)
         assertEquals("${base}_case", p.artwork.chargingCase?.value)
         for (image in listOf(base, "${base}_case", "${base}_left", "${base}_right")) {

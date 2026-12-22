@@ -19,6 +19,31 @@ class SettingsArtworkTest {
     )
 
     @Test
+    fun pro5OnlyAcceptsItsOwnArtworkAndMatchingGrants() {
+        val pro = requireNotNull(EarbudAdapterRegistry.resolve(
+            EarbudIdentity(deviceName = "FreeBuds Pro 5", standardHeadset = true),
+        )).snapshot().copy(
+            presentationId = HuaweiMiLinkPresentationIds.FREEBUDS_PRO_5,
+            batterySource = BatterySource.PRIVATE_PROTOCOL,
+        )
+        val live = reported(EarbudBattery(
+            left = BatteryReading(100, false), right = BatteryReading(99, false), case = BatteryReading(72, false),
+        ))
+        val current = live.copy(adapter = pro)
+        val base = "content://dev.hyperears.art/model/freebudspro5"
+        val allowed = listOf(".png", "-left.png", "-right.png", "-case.png").map { base + it }
+        assertEquals(allowed, listOf(5, 7, 8, 9).map { SettingsArtwork.query(current, it, allowed::contains) })
+        assertEquals(listOf("100", "99", "72"), (10..12).map { SettingsArtwork.query(current, it, allowed::contains) })
+        assertEquals("true", SettingsArtwork.query(current, 6, allowed::contains))
+        val wrong = current.copy(adapter = pro.copy(artwork = model.artwork))
+        for (key in 5..12) {
+            assertNull(SettingsArtwork.query(live, key, allowed::contains))
+            assertNull(SettingsArtwork.query(current, key) { it.contains("freeclip2") })
+            assertNull(SettingsArtwork.value(wrong, key))
+        }
+    }
+
+    @Test
     fun mainImageAndGenericHeaderWithoutComponentTelemetry() {
         assertEquals("Default", SettingsArtwork.value(clip, 17))
         assertEquals("content://dev.hyperears.art/model/freeclip2.png", SettingsArtwork.value(clip, 5))

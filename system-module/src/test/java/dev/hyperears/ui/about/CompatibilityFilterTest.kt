@@ -6,6 +6,14 @@ import org.junit.Test
 
 class CompatibilityFilterTest {
     @Test
+    fun findsFreeBudsPro5AsASeparateModel() {
+        val entry = filterSupportBrands("FreeBuds Pro 5 实机验证").single().entries.single()
+        assertEquals("HUAWEI FreeBuds Pro 5", entry.name)
+        assertEquals(BatteryCapability.COMPONENT, entry.battery)
+        assertEquals("降噪 / 关闭 / 通透", entry.noiseControl)
+    }
+
+    @Test
     fun blankQueryReturnsTheCatalogUnchanged() {
         assertEquals(supportBrands, filterSupportBrands("  "))
     }

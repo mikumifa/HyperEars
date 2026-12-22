@@ -21,10 +21,32 @@ internal object SettingsArtwork {
     const val SETTINGS = "com.android.settings"
     private const val AUTHORITY = "dev.hyperears.art"
     private const val BASE = "content://$AUTHORITY/model/"
-    private const val MAIN = "freeclip2.png"
-    private const val LEFT = "freeclip2-left.png"
-    private const val RIGHT = "freeclip2-right.png"
-    private const val CASE = "freeclip2-case.png"
+    private enum class Model(
+        val stem: String,
+        val artwork: String,
+        @DrawableRes val pair: Int,
+        @DrawableRes val left: Int,
+        @DrawableRes val right: Int,
+        @DrawableRes val box: Int,
+        val earSide: Int,
+        val boxSide: Int?,
+    ) {
+        CLIP(
+            "freeclip2", "headset_huawei_freeclip_2",
+            R.drawable.headset_huawei_freeclip_2, R.drawable.headset_huawei_freeclip_2_left,
+            R.drawable.headset_huawei_freeclip_2_right, R.drawable.headset_huawei_freeclip_2_case, 472, 716,
+        ),
+        PRO(
+            "freebudspro5", "headset_huawei_freebuds_pro_5",
+            R.drawable.headset_huawei_freebuds_pro_5, R.drawable.headset_huawei_freebuds_pro_5_left,
+            R.drawable.headset_huawei_freebuds_pro_5_right, R.drawable.headset_huawei_freebuds_pro_5_case, 560, null,
+        );
+
+        val mainFile = "$stem.png"
+        val leftFile = "$stem-left.png"
+        val rightFile = "$stem-right.png"
+        val caseFile = "$stem-case.png"
+    }
 
     // BluetoothDevice metadata keys. Never write the pairing database.
     private const val MAIN_ICON = 5
@@ -41,11 +63,12 @@ internal object SettingsArtwork {
 
     // Run in the companion application's IO scope, never on a Bluetooth binder thread.
     fun prepare(context: Context) {
-        publish(context, MAIN, R.drawable.headset_huawei_freeclip_2)
-        // Remove transparent margins for the small Settings rings, preserving aspect ratio.
-        publish(context, LEFT, R.drawable.headset_huawei_freeclip_2_left, 472)
-        publish(context, RIGHT, R.drawable.headset_huawei_freeclip_2_right, 472)
-        publish(context, CASE, R.drawable.headset_huawei_freeclip_2_case, 716)
+        for (model in Model.entries) {
+            publish(context, model.mainFile, model.pair)
+            publish(context, model.leftFile, model.left, model.earSide)
+            publish(context, model.rightFile, model.right, model.earSide)
+            publish(context, model.caseFile, model.box, model.boxSide)
+        }
     }
 
     private fun publish(context: Context, name: String, @DrawableRes id: Int, side: Int? = null) {
@@ -79,36 +102,47 @@ internal object SettingsArtwork {
 
     /** Settings hides each ring when its level is unavailable. Use the same grant for both fields. */
     fun query(state: EarbudState, key: Int, granted: (String) -> Boolean): String? {
-        val value = value(state, key) ?: return null
+        val model = modelFor(state) ?: return null
+        val value = model.value(state, key) ?: return null
         val readable = when (key) {
-            MAIN_ICON, DEVICE_TYPE -> granted(BASE + MAIN)
-            UNTETHERED -> granted(BASE + LEFT) && granted(BASE + RIGHT) && granted(BASE + CASE)
-            LEFT_ICON, LEFT_LEVEL -> granted(BASE + LEFT)
-            RIGHT_ICON, RIGHT_LEVEL -> granted(BASE + RIGHT)
-            CASE_ICON, CASE_LEVEL -> granted(BASE + CASE)
+            MAIN_ICON, DEVICE_TYPE -> granted(BASE + model.mainFile)
+            UNTETHERED -> granted(BASE + model.leftFile) && granted(BASE + model.rightFile) && granted(BASE + model.caseFile)
+            LEFT_ICON, LEFT_LEVEL -> granted(BASE + model.leftFile)
+            RIGHT_ICON, RIGHT_LEVEL -> granted(BASE + model.rightFile)
+            CASE_ICON, CASE_LEVEL -> granted(BASE + model.caseFile)
             else -> false
         }
         return value.takeIf { readable }
     }
 
-    fun value(state: EarbudState, key: Int): String? {
+    private fun modelFor(state: EarbudState): Model? {
         val adapter = state.adapter ?: return null
-        if (!state.sessionActive || !state.handshakeAccepted || adapter.resolution != AdapterResolution.EXACT_MATCH ||
-            adapter.presentationId != HuaweiMiLinkPresentationIds.FREECLIP_2 ||
-            adapter.artwork.headset.value != "headset_huawei_freeclip_2"
-        ) return null
+        if (!state.sessionActive || !state.handshakeAccepted || adapter.resolution != AdapterResolution.EXACT_MATCH) {
+            return null
+        }
+        val model = when (adapter.presentationId) {
+            HuaweiMiLinkPresentationIds.FREECLIP_2 -> Model.CLIP
+            HuaweiMiLinkPresentationIds.FREEBUDS_PRO_5 -> Model.PRO
+            else -> return null
+        }
+        return model.takeIf { adapter.artwork.headset.value == it.artwork }
+    }
+
+    fun value(state: EarbudState, key: Int): String? = modelFor(state)?.value(state, key)
+
+    private fun Model.value(state: EarbudState, key: Int): String? {
         // The generic type also provides a single-image fallback if the split icons are unavailable.
-        if (key == MAIN_ICON) return BASE + MAIN
+        if (key == MAIN_ICON) return BASE + mainFile
         if (key == DEVICE_TYPE) return "Default"
         val battery = state.battery
-        if (adapter.batterySource != BatterySource.PRIVATE_PROTOCOL || battery.displayAggregate ||
+        if (state.adapter?.batterySource != BatterySource.PRIVATE_PROTOCOL || battery.displayAggregate ||
             (!battery.left.available && !battery.right.available)
         ) return null
         return when (key) {
             UNTETHERED -> "true"
-            LEFT_ICON -> BASE + LEFT
-            RIGHT_ICON -> BASE + RIGHT
-            CASE_ICON -> BASE + CASE
+            LEFT_ICON -> BASE + leftFile
+            RIGHT_ICON -> BASE + rightFile
+            CASE_ICON -> BASE + caseFile
             LEFT_LEVEL -> battery.left.percent?.toString()
             RIGHT_LEVEL -> battery.right.percent?.toString()
             CASE_LEVEL -> battery.case.percent?.toString()

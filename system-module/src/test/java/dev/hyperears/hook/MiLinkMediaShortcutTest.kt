@@ -6,6 +6,7 @@ import dev.hyperears.integration.BatterySource
 import dev.hyperears.integration.DeviceLifecycle
 import dev.hyperears.integration.EarbudBattery
 import dev.hyperears.integration.HuaweiMiLinkPresentationIds
+import dev.hyperears.integration.NoiseMode
 import dev.hyperears.integration.standardIntegrationProjection
 import dev.hyperears.integration.EarbudAdapterRegistry
 import dev.hyperears.integration.EarbudIdentity
@@ -25,6 +26,33 @@ class MiLinkMediaShortcutTest {
         )).snapshot(),
         lifecycle = DeviceLifecycle(systemProfile = SystemProfileState.CONNECTED),
     )
+
+    @Test
+    fun pro5OnlyRoutesAndControlsTheLiveModel() {
+        val pending = state("HUAWEI FreeBuds Pro 5", h9)
+        val id = HuaweiMiLinkPresentationIds.FREEBUDS_PRO_5
+        val model = requireNotNull(pending.adapter).copy(
+            presentationId = id, batterySource = BatterySource.PRIVATE_PROTOCOL,
+        )
+        val pro = pending.copy(adapter = model)
+        assertEquals(FreeBudsPro5CardAdapter, MiLinkCardAdapterRegistry.resolve(id))
+        assertEquals(MediaTarget.CURRENT, mediaTarget(h9, pro) { listOf(h9) })
+        assertEquals(MediaTarget.AVAILABLE, mediaTarget(h9, pro) { listOf(xm6) })
+        val wrong = pro.copy(adapter = model.copy(presentationId = HuaweiMiLinkPresentationIds.FREECLIP_2))
+        for (excluded in listOf(pending, wrong, pro.copy(address = xm6), pro.copy(lifecycle = DeviceLifecycle()),
+            pro.copy(adapter = model.standardIntegrationProjection()))) {
+            assertEquals(MediaTarget.UNAVAILABLE, mediaTarget(h9, excluded) { error("stale route") })
+        }
+        val card = FreeBudsPro5CardAdapter
+        assertEquals(false, card.supports(pro, h9, NoiseMode.ANC))
+        val modes = setOf(NoiseMode.ANC, NoiseMode.TRANSPARENCY, NoiseMode.OFF)
+        val active = pro.copy(adapter = model.copy(
+            capabilities = model.capabilities.copy(noiseControl = true), supportedNoiseModes = modes,
+        ))
+        assertEquals(modes, NoiseMode.entries.filter { card.supports(active, h9, it) }.toSet())
+        assertEquals(false, card.supports(active, xm6, NoiseMode.ANC))
+        assertEquals(false, FreeClip2CardAdapter.supports(active, h9, NoiseMode.ANC))
+    }
 
     @Test
     fun freeClipNeedsLiveEvidenceAndOnlyRoutesItsOwnAddress() {

@@ -3,10 +3,10 @@
 ## 验证范围
 
 - 依据：melianmiko/OpenFreebuds（GPL-3.0）`driver/huawei` 包与对应测试夹具交叉验证。
-- 耳机：HUAWEI FreeBuds Pro 3、HUAWEI FreeBuds 5i。
-- 传输：Bluetooth Classic RFCOMM SPP；Pro 3 使用 Channel 1，5i 使用 Channel 16。
+- 耳机：HUAWEI FreeBuds Pro 5、HUAWEI FreeBuds Pro 3、HUAWEI FreeBuds 5i。
+- 传输：Bluetooth Classic RFCOMM SPP；Pro 3 和 Pro 5 使用 Channel 1，5i 使用 Channel 16。
 - 厂商 App：华为智慧音频。
-- 证据等级：FreeBuds Pro 3、FreeBuds 5i 实机验证（5i 以真实设备 HCI 捕获记录为起始证据）；其他家族候选依据公开实现，
+- 证据等级：FreeBuds Pro 5、FreeBuds Pro 3、FreeBuds 5i 实机验证（5i 以真实设备 HCI 捕获记录为起始证据）；其他家族候选依据公开实现，
   在合法协议响应后开放对应能力。
 
 ## 帧格式
@@ -154,6 +154,27 @@ FreeBuds 5i 的抓包记录确认标准模式写入使用同一 `2B 04` 命令�
   触发一次 `2B 2A` 重新读取。
 - 具体型号使用已确认的 Channel；家族候选由同一 Adapter 依次试探 Channel 1、16。单个
   端点在有限次数内未获得有效响应时进入下一端点，全部失败后保持标准耳机回退。
+
+## FreeBuds Pro 5
+
+2026-12-22 在小米 17（Android 17、HyperOS 4）上验证 T0023 / T0023C。
+仅 `huaweifreebudspro5` 和 `freebudspro5` 两种规范化名称的标准耳机进入专用适配。
+通过 RFCOMM Channel 1 读取以下报告。测试夹具包含完整校验及设备返回的额外参数。
+
+| 操作 | 发送 | 实测回读 |
+| --- | --- | --- |
+| 电量 | `01 08` 参数 1、2、3 | 参数 1 为 `64`，参数 2 为 `64 64 48`，即整机 100%，左右耳各 100%，盒 72% |
+| 降噪 | `2B 04` 参数 1 为 `01 FF` | `2B 2A` 参数 1 为 `03 01` |
+| 通透 | `2B 04` 参数 1 为 `02 FF` | `2B 2A` 参数 1 为 `02 02` |
+| 关闭 | `2B 04` 参数 1 为 `00 00` | `2B 2A` 参数 1 为 `00 00` |
+
+- 启动时查询电量和模式。有效电量报告启用分项展示及专用卡片，模式能力单独等待有效的
+  `2B 2A`。仅收到 `2B 04` 确认、损坏帧或超时均不更新模式。重连后重新确认。
+- 双耳佩戴时实测三态切换。写入 `FF` 保持原档位。智慧双擎、轻度、均衡和深度仍由智慧音频配置。
+  不复用 Pro 3 的档位接口。未佩戴时耳机可能拒绝切换，以回报为准。
+- 电量优先级、仅媒体卡、媒体路由和系统详情页沿用 FreeClip 2 的规则，使用独立的
+  `huawei-freebuds-pro-5` 卡片及[白色产品图](headset-artwork.md#freebuds-pro-5-内置资源)。
+  降噪控件只向匹配的设备地址发出请求。
 
 ## FreeClip（一代，开放式夹耳）
 

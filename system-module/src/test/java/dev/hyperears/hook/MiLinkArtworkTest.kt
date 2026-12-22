@@ -32,6 +32,18 @@ class MiLinkArtworkTest {
     private val states = listOf(h9, xm6)
 
     @Test
+    fun huaweiCardsPreferTheLiveAddressOverARecycledTitle() {
+        val pro = connected("FreeBuds Pro 5", "0C")
+        val clip = connected("FreeClip 2", "0D")
+        val both = listOf(pro, clip)
+        assertNotNull(pro.modelArtwork())
+        assertFalse(pro.modelArtwork() == clip.modelArtwork())
+        assertEquals(pro.modelArtwork(), both.artworkForRow(pro.address, null, clip.deviceName))
+        assertEquals(clip.modelArtwork(), both.artworkForRow(clip.address, null, pro.deviceName))
+        assertNull(listOf(clip).artworkForRow(pro.address, null, clip.deviceName))
+    }
+
+    @Test
     fun trackerCandidateRequiresExactWhXm6() {
         val adapter = requireNotNull(xm6.adapter)
         assertTrue(SonyAdapterRegistry.hasHeadTrackerCandidate(adapter))

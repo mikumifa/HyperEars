@@ -1,0 +1,94 @@
+package dev.hyperears.integration
+
+import dev.hyperears.protocol.huawei.HuaweiFreebudsSppCodec
+import org.junit.Assert.*
+import org.junit.Test
+
+class HuaweiFreeBudsPro5AdapterTest {
+    private val adapter = HuaweiFreeBudsPro5Adapter()
+    private val id = EarbudIdentity(deviceName = "HUAWEI FreeBuds Pro 5", standardHeadset = true)
+
+    // Channel 1 responses from T0023. Keep the extra battery TLVs and complete checksums.
+    private fun frame(hex: String) = hex.chunked(2).map { it.toInt(16).toByte() }.toByteArray()
+    private val battery = frame("5a001b0001080101640203646448030300000004020a140502000006010af154")
+    private val ack = frame("5a0006002b040201003171")
+    private val off = frame("5a000a002b2a01020000020105b843")
+    private val anc = frame("5a000a002b2a010203010201052025")
+    private val ambient = frame("5a000a002b2a0102020202010511a8")
+
+    @Test
+    fun selectsOnlyExactClassicModelsBeforeFamilyFallback() {
+        for (name in listOf(id.deviceName, "FreeBuds Pro 5", "HUAWEI FreeBuds Pro5")) {
+            assertTrue(EarbudAdapterRegistry.resolve(id.copy(deviceName = name)) is HuaweiFreeBudsPro5Adapter)
+        }
+        assertTrue(EarbudAdapterRegistry.resolve(id.copy(deviceName = "FreeBuds Pro 5i")) is HuaweiFreebudsFamilyAdapter)
+        for (other in listOf(id.copy(nativeSystemEarbud = true), id.copy(standardHeadset = false),
+            id.copy(deviceName = "LE-HUAWEI FreeBuds Pro 5"), id.copy(deviceName = "FreeBuds Pro 3"),
+            id.copy(deviceName = "FreeBuds 5"), id.copy(deviceName = "FreeClip 2"))) {
+            assertFalse(adapter.matches(other))
+        }
+        assertEquals(1, (adapter.transports.single() as RfcommEndpointSpec.Channel).number)
+    }
+
+    @Test
+    fun rejectsCorruptionAndAckAndDoesNotInferModesFromBattery() {
+        assertEquals(4000L, adapter.snapshot().componentBatteryGraceMs(0))
+        assertEquals(0L, adapter.snapshot().componentBatteryGraceMs(4000))
+        val queries = adapter.beginHandshake().commands
+        assertEquals(2, queries.size)
+        assertArrayEquals(HuaweiFreebudsSppCodec.queryBattery, queries[0])
+        assertArrayEquals(HuaweiFreebudsSppCodec.queryNoiseState, queries[1])
+        assertNull(adapter.receive(battery.copyOf().also { it[it.lastIndex] = 0 }).handshake)
+        assertNull(adapter.receive(ack).handshake)
+        assertNull(adapter.snapshot().presentationId)
+        assertNull(adapter.receive(battery.copyOfRange(0, 8)).handshake)
+        assertEquals(HandshakeResult.Ready, adapter.receive(battery.copyOfRange(8, battery.size)).handshake)
+        val b = adapter.runtimeState().battery
+        assertEquals(listOf(100, 100, 72), listOf(b.left.percent, b.right.percent, b.case.percent))
+        assertFalse(b.displayAggregate)
+        assertEquals(HuaweiMiLinkPresentationIds.FREEBUDS_PRO_5, adapter.snapshot().presentationId)
+        assertTrue(HuaweiMiLinkPresentationIds.supportsMediaShortcut(adapter.snapshot()))
+        assertFalse(adapter.snapshot().capabilities.noiseControl)
+        assertFalse(adapter.executeControl(StandardControlRequest.SetNoiseMode(NoiseMode.ANC)).accepted)
+    }
+
+    @Test
+    fun modeWritesPreserveLevelAndUseConfirmedReadback() {
+        adapter.receive(off)
+        assertNull(adapter.snapshot().presentationId)
+        assertEquals(NoiseMode.OFF, adapter.runtimeState().noiseMode)
+        for ((mode, wire, response) in listOf(
+            Triple(NoiseMode.ANC, "01ff", anc),
+            Triple(NoiseMode.TRANSPARENCY, "02ff", ambient),
+            Triple(NoiseMode.OFF, "0000", off),
+        )) {
+            val previous = adapter.runtimeState().noiseMode
+            val write = adapter.executeControl(StandardControlRequest.SetNoiseMode(mode))
+            assertTrue(write.accepted)
+            assertArrayEquals(frame("5a0007002b040102$wire"), write.commands.single().copyOf(10))
+            assertArrayEquals(HuaweiFreebudsSppCodec.queryNoiseState, write.readback.single())
+            adapter.receive(ack)
+            assertEquals(previous, adapter.runtimeState().noiseMode)
+            adapter.receive(response)
+            assertEquals(mode, adapter.runtimeState().noiseMode)
+        }
+        assertFalse(adapter.executeControl(StandardControlRequest.SetNoiseMode(NoiseMode.WIND)).accepted)
+    }
+
+    @Test
+    fun reconnectRequiresFreshEvidenceForEachCapability() {
+        adapter.receive(battery + anc)
+        assertTrue(adapter.snapshot().capabilities.noiseControl)
+        adapter.resetProtocolSession()
+        adapter.onSystemBatteryChanged(81)
+        assertNull(adapter.snapshot().presentationId)
+        assertNull(adapter.runtimeState().noiseMode)
+        assertNull(adapter.runtimeState().battery.case.percent)
+        assertEquals(81, adapter.runtimeState().battery.overall.percent)
+        assertFalse(adapter.snapshot().capabilities.noiseControl)
+        assertFalse(HuaweiMiLinkPresentationIds.supportsMediaShortcut(adapter.snapshot()))
+        adapter.receive(battery)
+        assertTrue(HuaweiMiLinkPresentationIds.supportsMediaShortcut(adapter.snapshot()))
+        assertFalse(adapter.snapshot().capabilities.noiseControl)
+    }
+}

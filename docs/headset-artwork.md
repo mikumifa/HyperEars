@@ -13,12 +13,22 @@
 `EarbudAdapter.artwork` 按 `formFactor` 返回默认值，具体型号可以继承家族声明，也可以单独覆盖。
 本分支的 INZONE H9 II 和 WH-1000XM6 使用[专用产品图](../THIRD_PARTY_NOTICES.md#sony-product-images)，
 华为 FreeClip 2 使用智慧音频的[锖色产品图](../THIRD_PARTY_NOTICES.md#huawei-freeclip-2-product-images)。
+FreeBuds Pro 5 使用[白色产品图](../THIRD_PARTY_NOTICES.md#huawei-freebuds-pro-5-product-images)。
 其他型号仍使用上述默认映射。`HeadsetArtworkTest` 遍历完整
 `EarbudAdapterRegistry.adapters` 验证覆盖。型号目录仍以[兼容性表](compatibility.md)为准；
 不在 UI 后端复制品牌／型号列表。
 
 声明进入 `AdapterSnapshot`，随现有设备状态跨进程传输。厂商 App 退避后的标准投影保留
 展示资源。图片变化不能使未确认的降噪、电量或佩戴能力变为可用。
+
+## FreeBuds Pro 5 内置资源
+
+从 4.1.0+pro5.1 起，主 APK 包含白色双耳、单耳和开盒图，所有配色共用此套图片。
+看板、融合设备中心与连接提示使用同一型号资源。系统蓝牙详情页的四个 URI 使用独立的
+`freebudspro5` 前缀，与 FreeClip 2 的读图授权分开。无需外置资源包。
+
+运行 `bash tools/render-freeclip-hints.sh pro5`，可从三张内置耳机图重建双耳、左耳、
+右耳各一段 132 × 132、60 fps 无声 H.264 连接动画。双耳图直接使用厂商产品图。
 
 ## FreeClip 2 内置资源
 
