@@ -140,6 +140,7 @@ internal class HuaweiFreeClip2Adapter : HuaweiFreebudsProtocolAdapter(
     override val artwork = HeadsetArtwork(
         HeadsetArtworkId("headset_huawei_freeclip_2"),
         HeadsetArtworkId("headset_huawei_freeclip_2_case"),
+        device = HeadsetArtworkId("headset_huawei_freeclip_2_case"),
     )
     override val miLinkCardPresentationId: MiLinkCardPresentationId?
         get() = HuaweiMiLinkPresentationIds.FREECLIP_2.takeIf {
@@ -161,13 +162,14 @@ internal class HuaweiFreeClip2Adapter : HuaweiFreebudsProtocolAdapter(
 internal class HuaweiFreeBudsPro5Adapter : HuaweiFreebudsProtocolAdapter(
     endpointPrefix = "huawei-freebuds-pro-5",
     channelNumbers = listOf(1),
-    profile = HUAWEI_FAMILY_PROFILE.copy(preferComponentBattery = true),
+    profile = HUAWEI_FAMILY_PROFILE.copy(preferComponentBattery = true, extension = FreeBudsPro5Anc),
 ) {
     override val id: String = ID
     override val displayName: String = "HUAWEI FreeBuds Pro 5"
     override val artwork = HeadsetArtwork(
         HeadsetArtworkId("headset_huawei_freebuds_pro_5"),
         HeadsetArtworkId("headset_huawei_freebuds_pro_5_case"),
+        device = HeadsetArtworkId("headset_huawei_freebuds_pro_5_milink"),
     )
     override val miLinkCardPresentationId: MiLinkCardPresentationId?
         get() = HuaweiMiLinkPresentationIds.FREEBUDS_PRO_5.takeIf {
@@ -178,6 +180,11 @@ internal class HuaweiFreeBudsPro5Adapter : HuaweiFreebudsProtocolAdapter(
     override fun matches(identity: EarbudIdentity): Boolean =
         super.matches(identity) &&
             normalizeDeviceName(identity.deviceName.orEmpty()) in MODEL_NAMES
+
+    override fun onProtocolReset() {
+        super.onProtocolReset()
+        removeFeatureState(FreeBudsPro5AncState.FEATURE_ID)
+    }
 
     companion object {
         const val ID = "huawei-freebuds-pro-5"
@@ -203,10 +210,12 @@ object HuaweiMiLinkPresentationIds {
         else -> null
     }
 
-    fun supportsMediaShortcut(adapter: AdapterSnapshot): Boolean =
+    fun hasConfirmedCard(adapter: AdapterSnapshot): Boolean =
         adapter.resolution == AdapterResolution.EXACT_MATCH && adapter.presentationId != null &&
-            adapter.presentationId == forModel(adapter.id) && adapter.batterySource == BatterySource.PRIVATE_PROTOCOL &&
-            adapter.capabilities.audioHandoff
+            adapter.presentationId == forModel(adapter.id) && adapter.batterySource == BatterySource.PRIVATE_PROTOCOL
+
+    fun supportsMediaShortcut(adapter: AdapterSnapshot): Boolean =
+        hasConfirmedCard(adapter) && adapter.capabilities.audioHandoff
 }
 
 internal class HuaweiFreebudsFamilyAdapter : HuaweiFreebudsProtocolAdapter(

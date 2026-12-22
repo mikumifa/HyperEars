@@ -20,6 +20,8 @@ value class HeadsetArtworkId(val value: String) {
 data class HeadsetArtwork(
     val headset: HeadsetArtworkId,
     val chargingCase: HeadsetArtworkId? = null,
+    /** Single product composition for device-center tiles and details, independent of split battery art. */
+    val device: HeadsetArtworkId? = null,
 ) {
     companion object {
         val EARBUDS = HeadsetArtwork(

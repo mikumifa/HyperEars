@@ -75,6 +75,72 @@ class HuaweiFreeBudsPro5AdapterTest {
         assertFalse(adapter.executeControl(StandardControlRequest.SetNoiseMode(NoiseMode.WIND)).accepted)
     }
 
+    private fun report(level: Int) = HuaweiFreebudsSppCodec.packet(
+        0x2B2A, listOf(1 to byteArrayOf(level.toByte(), 1), 2 to byteArrayOf(5)),
+    )
+
+    private fun current() = adapter.runtimeState().features.get<FreeBudsPro5AncState>()?.level
+
+    @Test
+    fun allFourLevelsUseTheVendorOrderAndRequireAnAuthoritativeReport() {
+        val states = listOf(FreeBudsPro5Level.LIGHT, FreeBudsPro5Level.BALANCED,
+            FreeBudsPro5Level.DEEP, FreeBudsPro5Level.SMART)
+        adapter.receive(battery + anc)
+        assertEquals(FreeBudsPro5Level.SMART, current())
+        for ((level, byte) in states.zip(listOf(1, 0, 2, 3))) {
+            val before = current()
+            val request = SetFreeBudsPro5Level(level)
+            assertEquals(request, ControlRequestTransport.decode(ControlRequestTransport.encode(request)))
+            val result = adapter.executeControl(request)
+            assertTrue(result.accepted)
+            assertArrayEquals(HuaweiFreebudsSppCodec.packet(0x2B04,
+                listOf(1 to byteArrayOf(1, byte.toByte()))), result.commands.single())
+            assertArrayEquals(HuaweiFreebudsSppCodec.queryNoiseState, result.readback.single())
+            assertEquals(before, current())
+            adapter.receive(ack)
+            adapter.receive(report(byte).also { it[0] = 0 })
+            assertEquals(before, current())
+            adapter.receive(report(byte))
+            assertEquals(level, current())
+            assertFalse(adapter.executeControl(request).accepted)
+            val features = adapter.runtimeState().features
+            assertEquals(features, FeatureStateTransport.decode(FeatureStateTransport.encode(features)))
+        }
+    }
+
+    @Test
+    fun unchangedReportAfterChargingCaseAckDoesNotMoveSelection() {
+        adapter.receive(frame("5a001b0001080101640203646447030301010004020a140502010106010ae60d") + anc)
+        assertTrue(adapter.executeControl(SetFreeBudsPro5Level(FreeBudsPro5Level.LIGHT)).accepted)
+        adapter.receive(ack + anc)
+        assertEquals(FreeBudsPro5Level.SMART, current())
+        adapter.receive(frame("5a000a002b2a01020200020105fcc0"))
+        assertNull(current())
+    }
+
+    @Test
+    fun neverAppliesPreviousLevelsToTransparencyUnknownReportsOrAnotherSession() {
+        val request = SetFreeBudsPro5Level(FreeBudsPro5Level.DEEP)
+        assertFalse(adapter.executeControl(request).accepted)
+        for (invalid in listOf(ambient, off, report(0xff), report(4))) {
+            adapter.receive(anc)
+            assertTrue(adapter.supportsControl(request))
+            adapter.receive(invalid)
+            assertNull(current())
+            assertFalse(adapter.executeControl(request).accepted)
+        }
+        adapter.receive(anc)
+        assertFalse(adapter.supportsControl(HuaweiControlRequest.SetAncLevel(HuaweiAncLevel.ULTRA)))
+        adapter.resetProtocolSession()
+        assertNull(current())
+        assertFalse(adapter.supportsControl(request))
+        for (other in listOf(HuaweiFreebudsPro3Adapter(), HuaweiFreebudsFamilyAdapter(), HuaweiFreeClip2Adapter())) {
+            other.receive(battery + anc)
+            assertNull(other.runtimeState().features.get<FreeBudsPro5AncState>())
+            assertFalse(other.supportsControl(request))
+        }
+    }
+
     @Test
     fun reconnectRequiresFreshEvidenceForEachCapability() {
         adapter.receive(battery + anc)

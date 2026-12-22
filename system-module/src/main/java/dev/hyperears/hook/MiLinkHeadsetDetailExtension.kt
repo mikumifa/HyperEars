@@ -239,7 +239,7 @@ internal class MiLinkHeadsetDetailExtension(
         if (id == null) return
         runCatching {
             val image = root.findMiLinkView("device_item") as? ImageView ?: return
-            val loader = artworkLoader ?: NativeArtworkLoader(root.context).also { artworkLoader = it }
+            val loader = artworkLoader ?: NativeArtworkLoader(root.context, maxEdge = 1024).also { artworkLoader = it }
             val fallback = HeadsetArtwork.defaultFor(requireNotNull(state.adapter).formFactor).headset
             val drawable = loader.load(id, fallback)
             target.artwork = ArtworkBinding(id, image, drawable)

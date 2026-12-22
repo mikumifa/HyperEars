@@ -13,7 +13,9 @@ import dev.hyperears.presentation.NativeArtworkLoader
 internal fun EarbudState.modelArtwork(): HeadsetArtworkId? {
     val model = adapter ?: return null
     if (!sessionActive || model.resolution != AdapterResolution.EXACT_MATCH) return null
-    return model.artwork.headset.takeUnless { it == HeadsetArtwork.defaultFor(model.formFactor).headset }
+    return model.artwork.device ?: model.artwork.headset.takeUnless {
+        it == HeadsetArtwork.defaultFor(model.formFactor).headset
+    }
 }
 
 private val addressPattern = Regex("(?i)(?:[0-9a-f]{2}[:-]?){5}[0-9a-f]{2}")

@@ -50,6 +50,11 @@ internal abstract class MediaHeadsetCardAdapter(
     private val componentBattery: Boolean = false,
     private val noiseRow: Boolean = true,
 ) : MiLinkCardAdapter {
+    private fun bindLevels(root: View, address: String, env: MiLinkCardEnvironment): FreeBudsPro5LevelRow? {
+        if (presentationId != HuaweiMiLinkPresentationIds.FREEBUDS_PRO_5) return null
+        return FreeBudsPro5LevelRow.attach(root, address, env)
+    }
+
     private fun fitComponentTitle(title: TextView): (() -> Unit)? {
         if (!componentBattery) return null
         // The two header buttons reduce the space left for a long retail name.
@@ -210,13 +215,15 @@ internal abstract class MediaHeadsetCardAdapter(
             audio.refresh()
             spatial?.refresh()
         }
+        val levels = bindLevels(root, address, env)
         return object : MiLinkCardBinding {
             override val panelHeight: Int = expanded
             override fun render(state: EarbudState) {
+                levels?.render(state)
                 if (componentBattery) {
-                    val levels = state.batteryForDisplay.compactLevels()
-                    (battery as TextView).text = levels
-                    battery.visibility = if (levels.isEmpty()) View.GONE else View.VISIBLE
+                    val reading = state.batteryForDisplay.compactLevels()
+                    (battery as TextView).text = reading
+                    battery.visibility = if (reading.isEmpty()) View.GONE else View.VISIBLE
                 } else {
                     val level = state.battery.overall.percent
                     battery.visibility = if (level == null) View.GONE else View.VISIBLE
@@ -233,6 +240,7 @@ internal abstract class MediaHeadsetCardAdapter(
             }
 
             override fun unbind() {
+                levels?.unbind()
                 restoreTitle?.invoke()
                 replacement?.invoke()
                 audio.unbind()
@@ -299,14 +307,17 @@ internal abstract class MediaHeadsetCardAdapter(
         } else null
         val restoreTitle = (title as? TextView)?.let(::fitComponentTitle)
         val output = MiLinkMediaButton.attach(button, address, env) { spatial?.refresh() }
+        val levels = bindLevels(root, address, env)
         return object : MiLinkCardBinding {
             override fun render(state: EarbudState) {
+                levels?.render(state)
                 button.isEnabled = state.sessionActive && state.address.equals(address, ignoreCase = true)
                 output?.refresh()
                 spatial?.refresh()
             }
 
             override fun unbind() {
+                levels?.unbind()
                 output?.unbind()
                 spatial?.unbind(root)
                 restoreTitle?.invoke()

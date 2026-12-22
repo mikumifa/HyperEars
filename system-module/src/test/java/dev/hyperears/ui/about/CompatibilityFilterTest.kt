@@ -10,7 +10,8 @@ class CompatibilityFilterTest {
         val entry = filterSupportBrands("FreeBuds Pro 5 实机验证").single().entries.single()
         assertEquals("HUAWEI FreeBuds Pro 5", entry.name)
         assertEquals(BatteryCapability.COMPONENT, entry.battery)
-        assertEquals("降噪 / 关闭 / 通透", entry.noiseControl)
+        assertTrue("降噪 / 关闭 / 通透" in entry.noiseControl)
+        assertTrue("四档降噪" in entry.noiseControl)
     }
 
     @Test

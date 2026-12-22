@@ -181,7 +181,7 @@ internal class MiLinkServiceHook : HookContext() {
                         val icon = row.findMiLinkView("ivItem") as? ImageView ?: return@hookAfter
                         shortcut.bind(row, icon, state)
                         val artwork = state.modelArtwork() ?: return@hookAfter
-                        val images = loader ?: NativeArtworkLoader(row.context).also { loader = it }
+                        val images = loader ?: NativeArtworkLoader(row.context, maxEdge = 1024).also { loader = it }
                         val fallback = HeadsetArtwork.defaultFor(requireNotNull(state.adapter).formFactor)
                         icon.setImageDrawable(images.load(artwork, fallback.headset))
                     }.onFailure { ModuleLog.debug("MiLinkUi", "nearby icon unavailable") }

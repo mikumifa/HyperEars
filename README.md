@@ -92,7 +92,7 @@ GATT、RFCOMM 或 BR/EDR L2CAP 控制通道只为需要协议遥测的适配器�
 | NiceHCK / YuanDao | OriG in 公开实现；其他标准回退 | 协议确认后私有组件电量；回退设备使用系统整机电量 | OriG in 支持降噪、关闭、通透、抗风噪 |
 | MOONDROP / 水月雨 | Robin 公开协议；Pudding、MIRAGE、ZZZ-ANGELS-OWS 维护版实机复核通过；PILL 贡献者实测；其他标准回退 | Robin、ZZZ-ANGELS-OWS、PILL 左右耳；Pudding / MIRAGE 左右耳与盒；按有效响应开放，回退使用系统整机电量 | Robin / MIRAGE 三态；Pudding 增加抗风噪；ZZZ-ANGELS-OWS / PILL 无降噪 |
 | 荣耀 | X5s Pro 实机验证；其他标准回退 | X5s Pro 协议确认后提供私有组件电量；回退设备使用系统整机电量 | X5s Pro 协议确认后支持降噪、关闭、通透 |
-| 华为 | FreeBuds 5i、FreeBuds Pro 3 / Pro 5、FreeClip 一代及 FreeClip 2 实机验证；FreeBuds 4 公开实现；FreeBuds / FreeLace 家族探测；其余标准回退 | 合法协议响应后提供私有组件或整机电量；回退设备使用系统整机电量 | 5i、Pro 3、Pro 5 支持三态；Pro 3 另有型号专属档位；FreeBuds 4 支持降噪、关闭；FreeClip 无降噪；家族候选在协议确认后支持三态，不开放档位 |
+| 华为 | FreeBuds 5i、FreeBuds Pro 3 / Pro 5、FreeClip 一代及 FreeClip 2 实机验证；FreeBuds 4 公开实现；FreeBuds / FreeLace 家族探测；其余标准回退 | 合法协议响应后提供私有组件或整机电量；回退设备使用系统整机电量 | 5i、Pro 3、Pro 5 支持三态；Pro 3 支持档位，Pro 5 四档降噪待佩戴复核；FreeBuds 4 支持降噪、关闭；FreeClip 无降噪；家族候选在协议确认后支持三态，不开放档位 |
 | QCY | Crossky C50S 公开协议；同协议家族探测；其余标准回退 | 协议确认后提供私有组件电量；回退设备使用系统整机电量 | 协议确认后支持降噪、关闭、通透 |
 | 戴灵 / DAILING | T3 维护版实机复核通过 | 有效响应确认后提供左右耳电量 | 降噪、关闭、通透；游戏模式单独确认 |
 | Dreame / TheAstro（FloS2 运动耳机） | OpenPro S2 维护版实机复核通过；Dreame Flo S2 家族外推 | 协议确认后提供私有整机电量（10% 一档量化）；未确认时使用系统整机电量 | 无；音效切换为型号专属控制 |

@@ -212,12 +212,13 @@ SonyHeadphonesClient 的 MIT 许可文本由其固定提交中的 `LICENSE` 提�
 
 | 包内 `00016D_01/` 下的文件 | HyperEars 中的文件 |
 | --- | --- |
+| `iv_device_logo.png` | `headset_huawei_freebuds_pro_5_milink.png`（融合设备中心与看板） |
 | `iv_device_logo_id_pad.png` | `headset_huawei_freebuds_pro_5.png` |
 | `fit_left_icon.png` | `headset_huawei_freebuds_pro_5_left.png` |
 | `fit_right_icon.png` | `headset_huawei_freebuds_pro_5_right.png` |
 | `mediacontroller_icon.png` | `headset_huawei_freebuds_pro_5_case.png`（居中裁为 600 × 600） |
 
-前三张 PNG 保留原文件。双耳及左右耳三段连接动画由本项目用这些图像渲染。
+前四张 PNG 保留原文件。双耳及左右耳三段连接动画由本项目用这些图像渲染。
 未分发智慧音频安装包、资源压缩包或原始视频。图像权利归华为或相应权利人所有，
 尚未确认图像与衍生动画的公开再分发许可。项目代码许可证不授予这些图像的使用权。
 

@@ -412,7 +412,7 @@ internal val supportBrands = listOf(
                 name = "HUAWEI FreeBuds Pro 5",
                 evidence = EvidenceLevel.VERIFIED,
                 battery = BatteryCapability.COMPONENT,
-                noiseControl = "降噪 / 关闭 / 通透",
+                noiseControl = "降噪 / 关闭 / 通透（四档降噪待佩戴复核）",
             ),
             SupportEntry(
                 name = "HUAWEI FreeBuds Pro 3",

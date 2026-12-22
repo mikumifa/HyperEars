@@ -132,7 +132,8 @@ class SettingsArtworkTest {
     @Test
     fun dashboardRespectsSessionAndModelBoundaries() {
         fun image(state: EarbudState) = DeviceSessionUiProjector.project(DeviceSessionSnapshot(state, "a")).artwork
-        assertEquals(model.artwork.headset, image(clip))
+        assertEquals("headset_huawei_freeclip_2_case", image(clip)?.value)
+        assertEquals(model.artwork.device, image(clip))
         assertNull(image(clip.copy(lifecycle = DeviceLifecycle())))
         assertNull(image(clip.copy(adapter = model.copy(resolution = AdapterResolution.FAMILY_MATCH))))
     }

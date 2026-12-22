@@ -36,7 +36,15 @@ class MiLinkArtworkTest {
         val pro = connected("FreeBuds Pro 5", "0C")
         val clip = connected("FreeClip 2", "0D")
         val both = listOf(pro, clip)
-        assertNotNull(pro.modelArtwork())
+        assertEquals("headset_huawei_freebuds_pro_5_milink", pro.modelArtwork()?.value)
+        assertEquals("headset_huawei_freeclip_2_case", clip.modelArtwork()?.value)
+        for (model in both) {
+            val source = java.io.File("src/main/res/drawable-nodpi/${model.modelArtwork()?.value}.png")
+            val image = javax.imageio.ImageIO.read(source)
+            assertEquals(1008, image.width)
+            assertEquals(1008, image.height)
+            assertTrue(image.colorModel.hasAlpha())
+        }
         assertFalse(pro.modelArtwork() == clip.modelArtwork())
         assertEquals(pro.modelArtwork(), both.artworkForRow(pro.address, null, clip.deviceName))
         assertEquals(clip.modelArtwork(), both.artworkForRow(clip.address, null, pro.deviceName))
