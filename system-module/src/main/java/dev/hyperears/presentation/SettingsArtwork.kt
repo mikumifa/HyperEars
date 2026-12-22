@@ -71,18 +71,24 @@ internal object SettingsArtwork {
             Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
     }
 
-    fun readableBy(context: Context, pid: Int, uid: Int, key: Int): Boolean {
-        fun granted(name: String) =
-            context.checkUriPermission((BASE + name).toUri(), pid, uid, Intent.FLAG_GRANT_READ_URI_PERMISSION) ==
+    fun query(context: Context, pid: Int, uid: Int, state: EarbudState, key: Int): String? =
+        query(state, key) { uri ->
+            context.checkUriPermission(uri.toUri(), pid, uid, Intent.FLAG_GRANT_READ_URI_PERMISSION) ==
                 PackageManager.PERMISSION_GRANTED
-        return when (key) {
-            MAIN_ICON, DEVICE_TYPE -> granted(MAIN)
-            UNTETHERED -> granted(LEFT) && granted(RIGHT) && granted(CASE)
-            LEFT_ICON -> granted(LEFT)
-            RIGHT_ICON -> granted(RIGHT)
-            CASE_ICON -> granted(CASE)
+        }
+
+    /** Settings hides each ring when its level is unavailable. Use the same grant for both fields. */
+    fun query(state: EarbudState, key: Int, granted: (String) -> Boolean): String? {
+        val value = value(state, key) ?: return null
+        val readable = when (key) {
+            MAIN_ICON, DEVICE_TYPE -> granted(BASE + MAIN)
+            UNTETHERED -> granted(BASE + LEFT) && granted(BASE + RIGHT) && granted(BASE + CASE)
+            LEFT_ICON, LEFT_LEVEL -> granted(BASE + LEFT)
+            RIGHT_ICON, RIGHT_LEVEL -> granted(BASE + RIGHT)
+            CASE_ICON, CASE_LEVEL -> granted(BASE + CASE)
             else -> false
         }
+        return value.takeIf { readable }
     }
 
     fun value(state: EarbudState, key: Int): String? {

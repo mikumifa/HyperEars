@@ -78,8 +78,7 @@ internal object EarbudSessionService {
             val state = connectionManager.snapshots().singleOrNull {
                 it.state.address.equals(address, ignoreCase = true)
             }?.state ?: return null
-            val value = SettingsArtwork.value(state, key) ?: return null
-            return value.takeIf { SettingsArtwork.readableBy(context, pid, uid, key) }
+            return SettingsArtwork.query(context, pid, uid, state, key)
         }
 
         private val settingsSubscription = ModuleSettingsRuntime.observe(::applySettings)

@@ -66,6 +66,27 @@ class SettingsArtworkTest {
     }
 
     @Test
+    fun settingsCanReadEachLevelWithItsCorrespondingImagePermission() {
+        val state = reported(EarbudBattery(
+            left = BatteryReading(100, false), right = BatteryReading(89, false), case = BatteryReading(72, false),
+        ))
+        val icons = (7..9).map { requireNotNull(SettingsArtwork.value(state, it)) }
+        val all = icons + requireNotNull(SettingsArtwork.value(state, 5))
+        assertEquals("true", SettingsArtwork.query(state, 6, all::contains))
+        assertEquals(listOf("100", "89", "72"), (10..12).map { SettingsArtwork.query(state, it, all::contains) })
+        for ((index, uri) in icons.withIndex()) {
+            val remaining = all - uri
+            assertNull(SettingsArtwork.query(state, 6, remaining::contains))
+            assertNull(SettingsArtwork.query(state, 7 + index, remaining::contains))
+            assertNull(SettingsArtwork.query(state, 10 + index, remaining::contains))
+            assertEquals("Default", SettingsArtwork.query(state, 17, remaining::contains))
+            assertEquals(uri, SettingsArtwork.query(state, 7 + index) { it == uri })
+            assertNotNull(SettingsArtwork.query(state, 10 + index) { it == uri })
+        }
+        for (key in 0..32) assertNull(SettingsArtwork.query(state, key) { false })
+    }
+
+    @Test
     fun aggregateAndRetainedCaseAreNotComponentReports() {
         val system = reported(EarbudBattery.fromSystemAggregate(91))
         val aggregate = reported(EarbudBattery.fromAggregate(92))
