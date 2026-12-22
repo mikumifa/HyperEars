@@ -71,10 +71,9 @@ internal class FreeBudsPro5LevelRow private constructor(
     private var popup: PopupWindow? = null
     private val trigger = TextView(title.context).apply {
         gravity = Gravity.END or Gravity.CENTER_VERTICAL
-        typeface = title.typeface
         setTextColor(accent)
         maxLines = 1
-        setAutoSizeTextTypeUniformWithConfiguration(10, 14, 1, TypedValue.COMPLEX_UNIT_SP)
+        setAutoSizeTextTypeWithDefaults(TextView.AUTO_SIZE_TEXT_TYPE_NONE)
         compoundDrawablePadding = dp(5)
         setPaddingRelative(0, 0, dp(8), 0)
         visibility = View.INVISIBLE
@@ -84,7 +83,24 @@ internal class FreeBudsPro5LevelRow private constructor(
 
     private fun dp(value: Int) = (value * title.resources.displayMetrics.density).roundToInt()
 
+    private fun matchTitleStyle() {
+        // MiLink already applied the host's density and font scale.
+        if (trigger.textSize != title.textSize) trigger.setTextSize(TypedValue.COMPLEX_UNIT_PX, title.textSize)
+        if (trigger.typeface != title.typeface) trigger.typeface = title.typeface
+        if (trigger.letterSpacing != title.letterSpacing) trigger.letterSpacing = title.letterSpacing
+        if (trigger.textScaleX != title.textScaleX) trigger.textScaleX = title.textScaleX
+        if (trigger.includeFontPadding != title.includeFontPadding) trigger.includeFontPadding = title.includeFontPadding
+    }
+
     private fun install() {
+        matchTitleStyle()
+        frame.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            matchTitleStyle()
+            // The title has asymmetric margins. Use layout coordinates, excluding any prior translation.
+            trigger.translationY = if (title.baseline >= 0 && trigger.baseline >= 0) {
+                title.y + title.baseline - trigger.top - trigger.baseline
+            } else 0f
+        }
         val index = parent.indexOfChild(title)
         parent.removeViewAt(index)
         // The unmodified title and margins measure the frame. The trailing control is measured
