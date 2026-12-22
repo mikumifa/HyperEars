@@ -87,6 +87,8 @@ internal class MiLinkServiceHook : HookContext() {
     @Volatile
     private var headsetDetailExtension: MiLinkHeadsetDetailExtension? = null
 
+    private var nearbyBattery: MiLinkNearbyBattery? = null
+
     override fun install() {
         settingsSubscription = ModuleSettingsRuntime.observe { updated ->
             val wasPaused = settings.modulePaused
@@ -162,11 +164,13 @@ internal class MiLinkServiceHook : HookContext() {
             check(bindings.isNotEmpty())
             var loader: NativeArtworkLoader? = null
             val shortcut = MiLinkMediaShortcut(::stateForAddress)
+            val battery = MiLinkNearbyBattery().also { nearbyBattery = it }
             bindings.forEach { bind ->
                 // Recycled rows may next represent a native device with its own click listener.
                 hookBefore(bind) {
                     runCatching {
                         val row = getObjectField(args.firstOrNull(), "itemView") as? View ?: return@hookBefore
+                        battery.unbind(row)
                         shortcut.unbind(row)
                     }
                 }
@@ -178,6 +182,7 @@ internal class MiLinkServiceHook : HookContext() {
                         if (!tag.startsWith("nearby_")) return@hookAfter
                         val address = tag.removePrefix("nearby_").takeIf(::isBluetoothAddress) ?: return@hookAfter
                         val state = stateForAddress(address)
+                        battery.bind(row, address, state)
                         val icon = row.findMiLinkView("ivItem") as? ImageView ?: return@hookAfter
                         shortcut.bind(row, icon, state)
                         val artwork = state.modelArtwork() ?: return@hookAfter
@@ -861,6 +866,7 @@ internal class MiLinkServiceHook : HookContext() {
             pendingStages.clear()
         }
         ProcessStateStore.clear()
+        nearbyBattery?.clear()
     }
 
     private fun handleStateChanged(intent: Intent) {
@@ -881,6 +887,7 @@ internal class MiLinkServiceHook : HookContext() {
         state.address?.let {
             val normalized = normalizeAddress(it)
             val systemOwned = deviceOwnership.isSystemOwned(it)
+            nearbyBattery?.refresh(it, if (systemOwned) EarbudState() else state)
             if (state.sessionActive && !systemOwned) {
                 knownAddresses += normalized
                 observeStateAccepted(state, sessionToken)
@@ -922,6 +929,7 @@ internal class MiLinkServiceHook : HookContext() {
             pendingStages.remove(normalized)
         }
         headsetDetailExtension?.unbind(address)
+        nearbyBattery?.refresh(address, EarbudState())
         ModuleLog.debug(
             "MiLink",
             "received shared system ownership address=${maskBluetoothAddress(address)} " +

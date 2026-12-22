@@ -130,6 +130,20 @@ class SettingsArtworkTest {
     }
 
     @Test
+    fun closedCasesAreTransparentDistinctFromWholeDeviceImages() {
+        val root = java.io.File("src/main/res/drawable-nodpi")
+        for (model in listOf("freeclip_2", "freebuds_pro_5")) {
+            val closed = java.io.File(root, "headset_huawei_${model}_closed.png")
+            val image = javax.imageio.ImageIO.read(closed)
+            assertEquals(600, image.width)
+            assertEquals(600, image.height)
+            assertEquals(0, image.getRGB(0, 0) ushr 24)
+            assertEquals(255, image.getRGB(300, 300) ushr 24)
+            assertFalse(closed.readBytes().contentEquals(java.io.File(root, "headset_huawei_${model}_case.png").readBytes()))
+        }
+    }
+
+    @Test
     fun dashboardRespectsSessionAndModelBoundaries() {
         fun image(state: EarbudState) = DeviceSessionUiProjector.project(DeviceSessionSnapshot(state, "a")).artwork
         assertEquals("headset_huawei_freeclip_2_case", image(clip)?.value)

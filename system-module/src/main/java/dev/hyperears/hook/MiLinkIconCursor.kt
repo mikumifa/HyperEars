@@ -34,6 +34,17 @@ internal fun List<EarbudState>.artworkForRow(mac: String?, id: String?, title: S
     return state?.modelArtwork()
 }
 
+/** Unlike artwork, battery readings require a unique address. Do not fall back to the title. */
+internal fun List<EarbudState>.batteryForRow(
+    category: String?, type: String?, mac: String?, id: String?,
+): NearbyBattery? {
+    if (category != "nearby" || type != "third_headset") return null
+    val keys = listOfNotNull(mac, id).filter(addressPattern::matches)
+        .map { it.compactAddress().uppercase() }.distinct()
+    val address = keys.singleOrNull() ?: return null
+    return singleOrNull { it.address?.compactAddress().equals(address, ignoreCase = true) }?.nearbyBattery()
+}
+
 /** A read-only projection. The provider retains its original data, ordering and cursor lifetime. */
 internal class MiLinkIconCursor private constructor(
     cursor: Cursor,
@@ -44,6 +55,24 @@ internal class MiLinkIconCursor private constructor(
     private val mac = cursor.getColumnIndex("mac")
     private val id = cursor.getColumnIndex("id")
     private val title = cursor.getColumnIndex("title")
+    private val category = cursor.getColumnIndex("category")
+    private val type = cursor.getColumnIndex("deviceType")
+    private val battery = cursor.getColumnIndex("battery")
+
+    // SystemUI only draws battery for "headset". Project the type and six levels together
+    // on this read-only cursor, never in MiLink's service registry or its database.
+    private fun projected(index: Int): String? {
+        if (type < 0 || battery < 0 || (index != type && index != battery)) return null
+        val value = states.batteryForRow(field(category), field(type), field(mac), field(id)) ?: return null
+        return if (index == type) "headset" else value.levels.joinToString(",", "[", "]")
+    }
+
+    override fun isNull(columnIndex: Int): Boolean =
+        super.isNull(columnIndex) && runCatching { projected(columnIndex) }.getOrNull() == null
+
+    override fun getType(columnIndex: Int): Int =
+        if (runCatching { projected(columnIndex) }.getOrNull() != null) Cursor.FIELD_TYPE_STRING
+        else super.getType(columnIndex)
 
     private fun field(index: Int): String? = if (index >= 0) super.getString(index) else null
 
@@ -54,7 +83,7 @@ internal class MiLinkIconCursor private constructor(
             }.getOrNull()
             if (replacement != null) return replacement
         }
-        return super.getString(columnIndex)
+        return runCatching { projected(columnIndex) }.getOrNull() ?: super.getString(columnIndex)
     }
 
     companion object {

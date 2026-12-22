@@ -35,6 +35,12 @@ FreeBuds Pro 5 使用[白色产品图](../THIRD_PARTY_NOTICES.md#huawei-freebuds
 避免将源图预先减半再放大。折叠图标仍通过系统资源 ID 加载，最终尺寸由系统布局决定。
 看板单独生成小尺寸缩略图。
 
+## 系统蓝牙详情页合盖图
+
+从 4.1.0+pro5.5 起，FreeClip 2 与 FreeBuds Pro 5 的蓝牙详情页使用本项目单独绘制的
+`headset_huawei_freeclip_2_closed.png` 与 `headset_huawei_freebuds_pro_5_closed.png`。
+两张图片均为 600 × 600 透明 PNG，仅用于盒电量对应的 URI。看板、MiLink 和连接动画保留各自资源。
+
 ## FreeBuds Pro 5 内置资源
 
 从 4.1.0+pro5.1 起，主 APK 包含白色双耳、单耳和开盒图，所有配色共用此套图片。
@@ -46,7 +52,7 @@ FreeBuds Pro 5 使用[白色产品图](../THIRD_PARTY_NOTICES.md#huawei-freebuds
 
 ## FreeClip 2 内置资源
 
-从 4.1.0+freeclip.5 起，主 APK 包含双耳、左耳、右耳和开盒整机图，统一用于看板、MiLink、
+从 4.1.0+freeclip.5 起，主 APK 包含双耳、左耳、右耳和开盒整机图，用于看板、MiLink、
 系统蓝牙详情和原生连接提示。仅提供锖色，所有 FreeClip 2 使用相同配色。无需安装其他软件，
 运行时不从智慧音频读取图片。升级时可卸载原先独立安装的 FreeClip 2 配色包。
 

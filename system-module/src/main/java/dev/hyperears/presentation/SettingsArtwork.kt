@@ -29,17 +29,16 @@ internal object SettingsArtwork {
         @DrawableRes val right: Int,
         @DrawableRes val box: Int,
         val earSide: Int,
-        val boxSide: Int?,
     ) {
         CLIP(
             "freeclip2", "headset_huawei_freeclip_2",
             R.drawable.headset_huawei_freeclip_2, R.drawable.headset_huawei_freeclip_2_left,
-            R.drawable.headset_huawei_freeclip_2_right, R.drawable.headset_huawei_freeclip_2_case, 472, 716,
+            R.drawable.headset_huawei_freeclip_2_right, R.drawable.headset_huawei_freeclip_2_closed, 472,
         ),
         PRO(
             "freebudspro5", "headset_huawei_freebuds_pro_5",
             R.drawable.headset_huawei_freebuds_pro_5, R.drawable.headset_huawei_freebuds_pro_5_left,
-            R.drawable.headset_huawei_freebuds_pro_5_right, R.drawable.headset_huawei_freebuds_pro_5_case, 560, null,
+            R.drawable.headset_huawei_freebuds_pro_5_right, R.drawable.headset_huawei_freebuds_pro_5_closed, 560,
         );
 
         val mainFile = "$stem.png"
@@ -67,7 +66,7 @@ internal object SettingsArtwork {
             publish(context, model.mainFile, model.pair)
             publish(context, model.leftFile, model.left, model.earSide)
             publish(context, model.rightFile, model.right, model.earSide)
-            publish(context, model.caseFile, model.box, model.boxSide)
+            publish(context, model.caseFile, model.box)
         }
     }
 
