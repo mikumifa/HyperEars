@@ -1,5 +1,7 @@
 # 华为 FreeBuds 协议记录
 
+FreeClip 2 与 FreeBuds Pro 5 的版本演进、系统电量排查、实测证据和待验证项见[小米 17 开发记录](huawei-xiaomi17-development.md)。
+
 ## 验证范围
 
 - 依据：melianmiko/OpenFreebuds（GPL-3.0）`driver/huawei` 包与对应测试夹具交叉验证。
