@@ -259,6 +259,7 @@ RFCOMM Channel 16；FreeBuds Pro 3、Pro 5、FreeBuds 4 与 FreeClip 2 使用 Ch
 为开放式夹耳，无降噪与通透，不发送 `2B 2A` 状态查询，仅以合法电量帧确认其电量专用画像并
 开放组件电量。支持[内置锖色产品图](headset-artwork.md#freeclip-2-内置资源)和系统蓝牙详情页分项显示。
 FreeClip 2 和 FreeBuds Pro 5 在蓝牙详情页使用独立合盖图。双机连接时，融合设备中心按各自地址读取已确认的分项电量。
+两副均未置顶时，折叠栏保持本次同连期间的相对顺序。展开列表保留系统排序。
 FreeClip 一代使用独立的 `huawei-freeclip` 精确画像：固定 Channel 1、只查询电量；
 自动识别后已实测左右耳与盒电量。固件对 `2B 04` / `2B 2A` 的回显仅供协议排查。
 FreeBuds 5i 型号专属档位测试失败，待完善。

@@ -34,24 +34,35 @@ internal fun List<EarbudState>.artworkForRow(mac: String?, id: String?, title: S
     return state?.modelArtwork()
 }
 
-/** Unlike artwork, battery readings require a unique address. Do not fall back to the title. */
+internal fun String.rowKey() = compactAddress().uppercase()
+
+/** Neither battery nor order may rely on a display name or conflicting addresses. */
+internal fun rowAddress(mac: String?, id: String?): String? =
+    listOfNotNull(mac, id).filter(addressPattern::matches).map { it.rowKey() }.distinct().singleOrNull()
+
 internal fun List<EarbudState>.batteryForRow(
     category: String?, type: String?, mac: String?, id: String?,
 ): NearbyBattery? {
     if (category != "nearby" || type != "third_headset") return null
-    val keys = listOfNotNull(mac, id).filter(addressPattern::matches)
-        .map { it.compactAddress().uppercase() }.distinct()
-    val address = keys.singleOrNull() ?: return null
+    val address = rowAddress(mac, id) ?: return null
     return singleOrNull { it.address?.compactAddress().equals(address, ignoreCase = true) }?.nearbyBattery()
 }
 
-/** A read-only projection. The provider retains its original data, ordering and cursor lifetime. */
+/** Read-only. The underlying rows, click targets and cursor lifetime are unchanged. */
 internal class MiLinkIconCursor private constructor(
     cursor: Cursor,
     private val icon: Int,
     private val states: List<EarbudState>,
     private val icons: Map<HeadsetArtworkId, String>,
+    private val slots: Map<Int, Int>,
 ) : CursorWrapper(cursor) {
+    private val priority = cursor.getColumnIndex("priority")
+    private fun rank(index: Int): Int? = if (index == priority && slots.isNotEmpty()) slots[position] else null
+
+    // Direct reads use getInt. Android's cross-process CursorWindow copies integers via getLong.
+    override fun getInt(columnIndex: Int): Int = rank(columnIndex) ?: super.getInt(columnIndex)
+    override fun getLong(columnIndex: Int): Long = rank(columnIndex)?.toLong() ?: super.getLong(columnIndex)
+
     private val mac = cursor.getColumnIndex("mac")
     private val id = cursor.getColumnIndex("id")
     private val title = cursor.getColumnIndex("title")
@@ -77,6 +88,7 @@ internal class MiLinkIconCursor private constructor(
     private fun field(index: Int): String? = if (index >= 0) super.getString(index) else null
 
     override fun getString(columnIndex: Int): String? {
+        rank(columnIndex)?.let { return it.toString() }
         if (columnIndex == icon) {
             val replacement = runCatching {
                 states.artworkForRow(field(mac), field(id), field(title))?.let(icons::get)
@@ -87,7 +99,7 @@ internal class MiLinkIconCursor private constructor(
     }
 
     companion object {
-        fun wrap(cursor: Cursor, context: Context, states: List<EarbudState>): Cursor {
+        fun wrap(cursor: Cursor, context: Context, states: List<EarbudState>, order: MiLinkFoldedOrder): Cursor {
             val names = states.mapNotNull(EarbudState::modelArtwork).distinct()
             if (names.isEmpty()) return cursor
             val icon = cursor.getColumnIndex("icon")
@@ -98,7 +110,9 @@ internal class MiLinkIconCursor private constructor(
                 if (resource == 0) return@mapNotNull null
                 name to """{"t":1,"d":{"pkg":"${ModuleContract.MODULE_PACKAGE}","id":$resource}}"""
             }.toMap()
-            return if (icons.isEmpty()) cursor else MiLinkIconCursor(cursor, icon, states, icons)
+            if (icons.isEmpty()) return cursor
+            val slots = runCatching { order.project(cursor, states) }.getOrDefault(emptyMap())
+            return MiLinkIconCursor(cursor, icon, states, icons, slots)
         }
     }
 }
