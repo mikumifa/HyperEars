@@ -205,6 +205,23 @@ SonyHeadphonesClient 的 MIT 许可文本由其固定提交中的 `LICENSE` 提�
 项目代码的 GPL 许可证不授予这两张图片的使用权。恢复通用头戴耳机图片时，应移除
 两张图片、同名的 `_framed.xml`、对应动画及型号的 `artwork` 声明，并调整相关测试。
 
+## Huawei FreeClip 2 product images
+
+本分支及 APK 使用华为智慧音频 2.0.7.390（`com.huawei.smartaudio`）下载的 HUAWEI FreeClip 2
+锖色产品资源，型号代号 Robin，资源包 `000167_02.zip`。以下文件均来自包内的 `000167_02/` 目录。
+
+| 来源文件 | HyperEars 中的文件 |
+| --- | --- |
+| `find_left_icon.png` | `headset_huawei_freeclip_2_left.png` |
+| `find_right_icon.png` | `headset_huawei_freeclip_2_right.png` |
+| `iv_device_logo.png` | `headset_huawei_freeclip_2_case.png`（开盒整机图） |
+
+以上三张 PNG 保留原文件内容。双耳图 `headset_huawei_freeclip_2.png` 和双耳、左耳、右耳
+三段 `*_connect.mp4` 由本项目使用左右耳图片排版、渲染。未分发智慧音频的原始视频、应用或资源压缩包。
+
+图片权利归华为或相应权利人所有。项目未确认这些图片及其衍生动画的公开再分发许可，
+项目代码的 GPL 许可证不授予这些图片的使用权。移除时需同步调整型号资源、设置详情图与测试。
+
 ## QCYpods protocol research
 
 - SouthautumnYa/QCYpods:

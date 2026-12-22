@@ -26,7 +26,7 @@ internal class BluetoothProcessHook : HookContext() {
             hookAfter(getter) {
                 if (result != null || ModuleRuntimeGate.paused) return@hookAfter
                 val key = args[1] as? Int ?: return@hookAfter
-                if (key != SettingsArtwork.MAIN_ICON && key != SettingsArtwork.DEVICE_TYPE) return@hookAfter
+                if (!SettingsArtwork.supports(key)) return@hookAfter
                 val source = args[2] as? AttributionSource ?: return@hookAfter
                 if (source.packageName != SettingsArtwork.SETTINGS || source.uid != Binder.getCallingUid() ||
                     source.uid != android.os.Process.SYSTEM_UID

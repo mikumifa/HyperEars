@@ -32,7 +32,7 @@ class NativePresentationModelTest {
         val base = "headset_huawei_freeclip_2"
         assertEquals(base, p.artwork.headset.value)
         assertEquals("${base}_case", p.artwork.chargingCase?.value)
-        for (image in listOf(base, "${base}_case")) {
+        for (image in listOf(base, "${base}_case", "${base}_left", "${base}_right")) {
             assertTrue(java.io.File("src/main/res/drawable-nodpi/$image.png").isFile)
         }
         mapOf("earphone" to "", "earphone_left_inear" to "_left",

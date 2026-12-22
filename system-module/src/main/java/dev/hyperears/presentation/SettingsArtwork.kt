@@ -2,54 +2,88 @@ package dev.hyperears.presentation
 
 import android.content.Context
 import android.content.Intent
-import androidx.core.net.toUri
+import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.util.AtomicFile
+import androidx.annotation.DrawableRes
 import androidx.core.content.FileProvider
+import androidx.core.net.toUri
 import dev.hyperears.R
 import dev.hyperears.integration.AdapterResolution
+import dev.hyperears.integration.BatterySource
 import dev.hyperears.integration.EarbudState
 import dev.hyperears.integration.HuaweiMiLinkPresentationIds
 import java.io.File
 
-/** The Settings header requires a persistable, readable URI. Never write the pairing database. */
+/** System Settings reads a separate, persistable image URI for each battery ring. */
 internal object SettingsArtwork {
     const val SETTINGS = "com.android.settings"
-    const val MAIN_ICON = 5
-    const val DEVICE_TYPE = 17
     private const val AUTHORITY = "dev.hyperears.art"
-    private const val ICON = "content://$AUTHORITY/model/freeclip2.png"
+    private const val BASE = "content://$AUTHORITY/model/"
+    private const val MAIN = "freeclip2.png"
+    private const val LEFT = "freeclip2-left.png"
+    private const val RIGHT = "freeclip2-right.png"
+    private const val CASE = "freeclip2-case.png"
 
-    // Copy the packaged PNG verbatim, including the active overlay, without re-encoding it.
-    @android.annotation.SuppressLint("ResourceType")
+    // BluetoothDevice metadata keys. Never write the pairing database.
+    private const val MAIN_ICON = 5
+    private const val UNTETHERED = 6
+    private const val LEFT_ICON = 7
+    private const val RIGHT_ICON = 8
+    private const val CASE_ICON = 9
+    private const val LEFT_LEVEL = 10
+    private const val RIGHT_LEVEL = 11
+    private const val CASE_LEVEL = 12
+    private const val DEVICE_TYPE = 17
+
+    fun supports(key: Int) = key in MAIN_ICON..CASE_LEVEL || key == DEVICE_TYPE
+
+    // Run in the companion application's IO scope, never on a Bluetooth binder thread.
     fun prepare(context: Context) {
-        val file = File(context.filesDir, "settings_artwork/freeclip2.png")
-        val bytes = context.resources.openRawResource(R.drawable.headset_huawei_freeclip_2).use {
-            it.readNBytes(2 * 1024 * 1024 + 1)
-        }
-        require(bytes.size in 1..2 * 1024 * 1024)
-        if (file.length() != bytes.size.toLong() || !file.readBytes().contentEquals(bytes)) {
-            save(AtomicFile(file), bytes)
+        publish(context, MAIN, R.drawable.headset_huawei_freeclip_2)
+        // Remove transparent margins for the small Settings rings, preserving aspect ratio.
+        publish(context, LEFT, R.drawable.headset_huawei_freeclip_2_left, 472)
+        publish(context, RIGHT, R.drawable.headset_huawei_freeclip_2_right, 472)
+        publish(context, CASE, R.drawable.headset_huawei_freeclip_2_case, 716)
+    }
+
+    private fun publish(context: Context, name: String, @DrawableRes id: Int, side: Int? = null) {
+        val file = File(context.filesDir, "settings_artwork/$name")
+        if (!file.isFile || file.lastModified() < File(context.applicationInfo.sourceDir).lastModified()) {
+            val bitmap = requireNotNull(BitmapFactory.decodeResource(context.resources, id))
+            val image = if (side == null) bitmap else Bitmap.createBitmap(
+                bitmap, (bitmap.width - side) / 2, (bitmap.height - side) / 2, side, side,
+            )
+            val output = AtomicFile(file)
+            val stream = output.startWrite()
+            try {
+                check(image.compress(Bitmap.CompressFormat.PNG, 100, stream))
+                output.finishWrite(stream)
+            } catch (failure: Throwable) {
+                output.failWrite(stream)
+                throw failure
+            }
         }
         val uri = FileProvider.getUriForFile(context, AUTHORITY, file)
-        check(uri.toString() == ICON)
+        check(uri.toString() == BASE + name)
         context.grantUriPermission(SETTINGS, uri,
             Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
     }
 
-    private fun save(output: AtomicFile, bytes: ByteArray) {
-        val stream = output.startWrite()
-        try {
-            stream.write(bytes)
-            output.finishWrite(stream)
-        } catch (failure: Throwable) {
-            output.failWrite(stream)
-            throw failure
+    fun readableBy(context: Context, pid: Int, uid: Int, key: Int): Boolean {
+        fun granted(name: String) =
+            context.checkUriPermission((BASE + name).toUri(), pid, uid, Intent.FLAG_GRANT_READ_URI_PERMISSION) ==
+                PackageManager.PERMISSION_GRANTED
+        return when (key) {
+            MAIN_ICON, DEVICE_TYPE -> granted(MAIN)
+            UNTETHERED -> granted(LEFT) && granted(RIGHT) && granted(CASE)
+            LEFT_ICON -> granted(LEFT)
+            RIGHT_ICON -> granted(RIGHT)
+            CASE_ICON -> granted(CASE)
+            else -> false
         }
     }
-
-    fun readableBy(context: Context, pid: Int, uid: Int): Boolean =
-        context.checkUriPermission(ICON.toUri(), pid, uid, Intent.FLAG_GRANT_READ_URI_PERMISSION) ==
-            android.content.pm.PackageManager.PERMISSION_GRANTED
 
     fun value(state: EarbudState, key: Int): String? {
         val adapter = state.adapter ?: return null
@@ -57,9 +91,21 @@ internal object SettingsArtwork {
             adapter.presentationId != HuaweiMiLinkPresentationIds.FREECLIP_2 ||
             adapter.artwork.headset.value != "headset_huawei_freeclip_2"
         ) return null
+        // The generic type also provides a single-image fallback if the split icons are unavailable.
+        if (key == MAIN_ICON) return BASE + MAIN
+        if (key == DEVICE_TYPE) return "Default"
+        val battery = state.battery
+        if (adapter.batterySource != BatterySource.PRIVATE_PROTOCOL || battery.displayAggregate ||
+            (!battery.left.available && !battery.right.available)
+        ) return null
         return when (key) {
-            MAIN_ICON -> ICON
-            DEVICE_TYPE -> "Default" // Single product image. No simulated bud or charging metadata.
+            UNTETHERED -> "true"
+            LEFT_ICON -> BASE + LEFT
+            RIGHT_ICON -> BASE + RIGHT
+            CASE_ICON -> BASE + CASE
+            LEFT_LEVEL -> battery.left.percent?.toString()
+            RIGHT_LEVEL -> battery.right.percent?.toString()
+            CASE_LEVEL -> battery.case.percent?.toString()
             else -> null
         }
     }

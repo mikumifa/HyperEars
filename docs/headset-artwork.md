@@ -12,10 +12,7 @@
 
 `EarbudAdapter.artwork` 按 `formFactor` 返回默认值，具体型号可以继承家族声明，也可以单独覆盖。
 本分支的 INZONE H9 II 和 WH-1000XM6 使用[专用产品图](../THIRD_PARTY_NOTICES.md#sony-product-images)，
-华为 FreeClip 2 使用本项目原创的蓝色耳夹及充电盒插画，按项目许可证分发。
-[华为产品页](https://consumer.huawei.com/cn/headphones/freeclip2/)仅供外形参考。
-在项目根目录安装 `@resvg/resvg-js` 并将 FFmpeg 放入 PATH 后，可运行
-`node tools/render-freeclip-hints.cjs` 生成透明 PNG 和三段 132 × 132、60 fps 的无声视频。
+华为 FreeClip 2 使用智慧音频的[锖色产品图](../THIRD_PARTY_NOTICES.md#huawei-freeclip-2-product-images)。
 其他型号仍使用上述默认映射。`HeadsetArtworkTest` 遍历完整
 `EarbudAdapterRegistry.adapters` 验证覆盖。型号目录仍以[兼容性表](compatibility.md)为准；
 不在 UI 后端复制品牌／型号列表。
@@ -23,27 +20,14 @@
 声明进入 `AdapterSnapshot`，随现有设备状态跨进程传输。厂商 App 退避后的标准投影保留
 展示资源。图片变化不能使未确认的降噪、电量或佩戴能力变为可用。
 
-## FreeClip 2 本地配色
+## FreeClip 2 内置资源
 
-公开 APK 保留原有插画。设备所有者可以使用自己有权使用的智慧音频配色包在本地构建
-[Android 资源叠加包](https://source.android.com/docs/core/runtime/rros)。
-仅开放 FreeClip 2 的耳机、盒和三段连接视频。叠加包不包含代码、组件或权限，启用后对该用户的
-全部 FreeClip 2 使用同一套配色。模块不读取智慧音频私有目录，不按蓝牙地址猜测颜色。
+从 4.1.0+freeclip.5 起，主 APK 包含双耳、左耳、右耳和开盒整机图，统一用于看板、MiLink、
+系统蓝牙详情和原生连接提示。仅提供锖色，所有 FreeClip 2 使用相同配色。无需安装其他软件，
+运行时不从智慧音频读取图片。升级时可卸载原先独立安装的 FreeClip 2 配色包。
 
-构建环境需要 JDK 17、Android SDK 37.2、Build Tools、FFmpeg、unzip 和本地 Android 调试证书。
-将 Build Tools 加入 PATH，设置 ANDROID_HOME。在 Mac 或 Linux 上执行以下命令，
-其中输入是本人的 000167 系列资源包。请勿上传输入、输出或其中的素材。
-
-```bash
-tools/build-freeclip-overlay.sh /path/to/000167_02.zip /tmp/local.apk
-adb install --no-incremental -r /tmp/local.apk
-adb shell cmd overlay enable --user 0 dev.hyperears.freeclip2.art
-```
-
-脚本将 640 像素的左右耳查找图并排放入透明画布，用开盒整机图表示充电盒，并使用独立耳机图
-生成 132 × 132 的双耳、左耳和右耳视频。其他配色需要相同文件名与构图。切换时用同一调试证书
-重新生成并覆盖安装。用 `adb shell cmd overlay disable --user 0 dev.hyperears.freeclip2.art`
-恢复默认图。每次切换后先打开 HyperEars，再重载使用该模块的蓝牙及 MiLink 进程以清除图片缓存。
+安装 FFmpeg 后可在仓库根目录运行 `tools/render-freeclip-hints.sh`，用内置的左右耳图
+重建双耳 PNG 与三段 132 × 132、60 fps 无声 H.264 视频。常规构建直接使用已有文件。
 
 ## 新型号专用图片
 

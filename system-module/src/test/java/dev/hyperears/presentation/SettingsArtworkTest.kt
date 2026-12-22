@@ -19,7 +19,7 @@ class SettingsArtworkTest {
     )
 
     @Test
-    fun projectsOnlyMainImageAndGenericHeaderForConfirmedSession() {
+    fun mainImageAndGenericHeaderWithoutComponentTelemetry() {
         assertEquals("Default", SettingsArtwork.value(clip, 17))
         assertEquals("content://dev.hyperears.art/model/freeclip2.png", SettingsArtwork.value(clip, 5))
         for (key in 0..32) if (key != 5 && key != 17) assertNull(SettingsArtwork.value(clip, key))
@@ -37,6 +37,50 @@ class SettingsArtworkTest {
             assertNull(SettingsArtwork.value(state, 5))
             assertNull(SettingsArtwork.value(state, 17))
         }
+    }
+
+    private fun reported(battery: EarbudBattery) = clip.copy(
+        adapter = model.copy(batterySource = BatterySource.PRIVATE_PROTOCOL),
+    ).withFeature(BatteryFeatureState(battery))
+
+    @Test
+    fun publishesSeparateProductImagesAndLivePercentagesOnly() {
+        val state = reported(EarbudBattery(
+            overall = BatteryReading(73, false),
+            left = BatteryReading(0, false),
+            right = BatteryReading(100, false),
+            case = BatteryReading(75, false),
+            independentEars = true,
+        ))
+        assertEquals("true", SettingsArtwork.value(state, 6))
+        for ((key, name) in mapOf(7 to "left", 8 to "right", 9 to "case")) {
+            assertEquals("content://dev.hyperears.art/model/freeclip2-$name.png", SettingsArtwork.value(state, key))
+        }
+        assertEquals("0", SettingsArtwork.value(state, 10))
+        assertEquals("100", SettingsArtwork.value(state, 11))
+        assertEquals("75", SettingsArtwork.value(state, 12))
+        for (key in 0..32) {
+            if (!SettingsArtwork.supports(key)) assertNull(SettingsArtwork.value(state, key))
+            assertNull(SettingsArtwork.value(state.copy(lifecycle = DeviceLifecycle()), key))
+        }
+    }
+
+    @Test
+    fun aggregateAndRetainedCaseAreNotComponentReports() {
+        val system = reported(EarbudBattery.fromSystemAggregate(91))
+        val aggregate = reported(EarbudBattery.fromAggregate(92))
+        val caseOnly = reported(EarbudBattery(case = BatteryReading(60, false)))
+        for (state in listOf(system, aggregate, caseOnly)) {
+            for (key in 6..12) assertNull(SettingsArtwork.value(state, key))
+            assertEquals("Default", SettingsArtwork.value(state, 17))
+        }
+        val right = reported(EarbudBattery(right = BatteryReading(89, false))).copy(retainedCasePercent = 55)
+        assertEquals("true", SettingsArtwork.value(right, 6))
+        assertNull(SettingsArtwork.value(right, 10))
+        assertEquals("89", SettingsArtwork.value(right, 11))
+        assertNull(SettingsArtwork.value(right, 12))
+        val standard = right.copy(adapter = model.copy(batterySource = BatterySource.SYSTEM_AGGREGATE))
+        for (key in 6..12) assertNull(SettingsArtwork.value(standard, key))
     }
 
     @Test
