@@ -1,13 +1,20 @@
 package dev.hyperears.hook
 
 import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.ShapeDrawable
+import android.graphics.drawable.shapes.PathShape
+import android.transition.Fade
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.view.animation.DecelerateInterpolator
 import android.widget.FrameLayout
 import android.widget.LinearLayout
+import android.widget.PopupWindow
 import android.widget.TextView
 import dev.hyperears.bridge.ModuleRuntimeGate
 import dev.hyperears.integration.ControlOwnership
@@ -31,10 +38,24 @@ internal fun EarbudState.pro5LevelFor(address: String): FreeBudsPro5Level? {
     return features.get<FreeBudsPro5AncState>()?.level
 }
 
-/**
- * Borrow the native title's space (including its vertical margins). The stock mode row, scroll
- * bounds and compact panel measurement stay intact. The title still determines the exact height.
- */
+internal val FreeBudsPro5Level.label: String
+    get() = when (this) {
+        FreeBudsPro5Level.SMART -> "智慧双擎"
+        FreeBudsPro5Level.LIGHT -> "轻度"
+        FreeBudsPro5Level.BALANCED -> "均衡"
+        FreeBudsPro5Level.DEEP -> "深度"
+    }
+
+/** Same-level reports (including the host's second render) must not restart an animation. */
+internal enum class LevelChange { NONE, SHOW, UPDATE, HIDE }
+
+internal fun levelChange(previous: FreeBudsPro5Level?, next: FreeBudsPro5Level?) = when {
+    previous == next -> LevelChange.NONE
+    next == null -> LevelChange.HIDE
+    previous == null -> LevelChange.SHOW
+    else -> LevelChange.UPDATE
+}
+
 internal class FreeBudsPro5LevelRow private constructor(
     private val title: TextView,
     private val parent: LinearLayout,
@@ -42,80 +63,182 @@ internal class FreeBudsPro5LevelRow private constructor(
     private val env: MiLinkCardEnvironment,
 ) {
     private val original = title.layoutParams
-    private val alpha = title.alpha
-    private val accessibility = title.importantForAccessibility
     private val frame = FrameLayout(title.context)
-    private val choices = LinearLayout(title.context).apply {
-        orientation = LinearLayout.HORIZONTAL
-        visibility = View.GONE
-    }
-    private val gap = (2 * title.resources.displayMetrics.density).roundToInt()
+    private val dark = Color.luminance(title.currentTextColor) > 0.5f
+    private val accent = if (dark) 0xFFABCEFF.toInt() else 0xFF135FCC.toInt()
     private var bound = true
-    private val buttons = FreeBudsPro5Level.entries.associateWith { level ->
-        val name = when (level) {
-            FreeBudsPro5Level.SMART -> "智慧双擎"
-            FreeBudsPro5Level.LIGHT -> "轻度"
-            FreeBudsPro5Level.BALANCED -> "均衡"
-            FreeBudsPro5Level.DEEP -> "深度"
-        }
-        TextView(title.context).apply {
-            text = name
-            contentDescription = "${name}降噪"
-            gravity = Gravity.CENTER
-            typeface = title.typeface
-            maxLines = 1
-            setAutoSizeTextTypeUniformWithConfiguration(10, 13, 1, TypedValue.COMPLEX_UNIT_SP)
-            setOnClickListener {
-                if (!bound || ModuleRuntimeGate.paused || !isShown) return@setOnClickListener
-                val current = env.stateProvider(address).pro5LevelFor(address) ?: return@setOnClickListener
-                if (current != level) env.controlSender(address, SetFreeBudsPro5Level(level))
-            }
-            choices.addView(this, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT,
-                if (level == FreeBudsPro5Level.SMART) 1.5f else 1f).apply {
-                setMargins(gap, gap * 2, gap, gap * 2)
-            })
-        }
+    private var shown: FreeBudsPro5Level? = null
+    private var popup: PopupWindow? = null
+    private val trigger = TextView(title.context).apply {
+        gravity = Gravity.END or Gravity.CENTER_VERTICAL
+        typeface = title.typeface
+        setTextColor(accent)
+        maxLines = 1
+        setAutoSizeTextTypeUniformWithConfiguration(10, 14, 1, TypedValue.COMPLEX_UNIT_SP)
+        compoundDrawablePadding = dp(5)
+        setPaddingRelative(0, 0, dp(8), 0)
+        visibility = View.INVISIBLE
+        alpha = 0f
+        setOnClickListener { openMenu() }
     }
+
+    private fun dp(value: Int) = (value * title.resources.displayMetrics.density).roundToInt()
 
     private fun install() {
         val index = parent.indexOfChild(title)
         parent.removeViewAt(index)
+        // The unmodified title and margins measure the frame. The trailing control is measured
+        // against that height afterwards, so even the compact card keeps its native geometry.
         frame.addView(title, FrameLayout.LayoutParams(original as ViewGroup.MarginLayoutParams))
-        frame.addView(choices, FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT,
-        ))
+        frame.addView(trigger, FrameLayout.LayoutParams(dp(115), ViewGroup.LayoutParams.MATCH_PARENT, Gravity.END))
         parent.addView(frame, index, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
         ))
     }
 
+    private fun liveLevel(): FreeBudsPro5Level? {
+        if (!bound || ModuleRuntimeGate.paused || !trigger.isAttachedToWindow || !trigger.isShown) return null
+        return env.stateProvider(address).pro5LevelFor(address)
+    }
+
+    private fun openMenu() {
+        if (popup != null || trigger.windowToken == null) return
+        val current = liveLevel() ?: return
+        val context = title.context
+        val menu = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(6), dp(6), dp(6), dp(6))
+        }
+        val window = PopupWindow(context).apply {
+            contentView = menu
+            width = dp(166)
+            height = dp(12 + 46 * FreeBudsPro5Level.entries.size)
+            isFocusable = true
+            isOutsideTouchable = true
+            elevation = dp(10).toFloat()
+            setBackgroundDrawable(GradientDrawable().apply {
+                cornerRadius = dp(20).toFloat()
+                setColor(if (dark) 0xFF343538.toInt() else Color.WHITE)
+            })
+            animationStyle = 0
+            enterTransition = Fade(Fade.IN).setDuration(FADE_MS)
+            exitTransition = Fade(Fade.OUT).setDuration(FADE_MS)
+        }
+        for (choice in FreeBudsPro5Level.entries) {
+            val option = TextView(context).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                typeface = title.typeface
+                textSize = 15f
+                setPaddingRelative(dp(14), 0, dp(14), 0)
+                contentDescription = choice.label + "降噪"
+                setOnClickListener {
+                    if (popup !== window) return@setOnClickListener
+                    val confirmed = liveLevel()
+                    window.dismiss()
+                    if (confirmed != null && confirmed != choice) {
+                        env.controlSender(address, SetFreeBudsPro5Level(choice))
+                    }
+                }
+            }
+            menu.addView(option, ViewGroup.LayoutParams.MATCH_PARENT, dp(46))
+        }
+        popup = window
+        window.setOnDismissListener {
+            if (popup === window) {
+                popup = null
+                shown?.let(::setLabel)
+            }
+        }
+        highlight(menu, current)
+        setLabel(current)
+        runCatching {
+            // Anchor above the heading and leave the three native mode buttons unobscured.
+            window.showAsDropDown(trigger, 0, -trigger.height - window.height, Gravity.END)
+        }.onFailure {
+            popup = null
+            shown?.let(::setLabel)
+            ModuleLog.warn("MiLinkUi", "unable to open Pro 5 level menu", it)
+        }
+    }
+
+    private fun highlight(menu: LinearLayout, current: FreeBudsPro5Level) {
+        FreeBudsPro5Level.entries.forEachIndexed { index, level ->
+            val item = menu.getChildAt(index) as TextView
+            val selected = level == current
+            item.isSelected = selected
+            item.text = level.label
+            val check = if (selected) symbol(18) {
+                moveTo(3f, 8f)
+                lineTo(6f, 11f)
+                lineTo(13f, 4f)
+            } else null
+            item.setCompoundDrawablesRelativeWithIntrinsicBounds(null, null, check, null)
+            item.setTextColor(if (selected) accent else if (dark) Color.WHITE else Color.BLACK)
+            item.background = if (selected) GradientDrawable().apply {
+                cornerRadius = dp(14).toFloat()
+                setColor(if (dark) 0x274C99FF else 0x152568FF)
+            } else null
+        }
+    }
+
+    // Draw status icons separately so glyph availability and baseline do not depend on the host font.
+    private fun symbol(size: Int, path: Path.() -> Unit) =
+        ShapeDrawable(PathShape(Path().apply(path), 16f, 16f)).apply {
+            intrinsicWidth = dp(size)
+            intrinsicHeight = dp(size)
+            paint.color = accent
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = 1.8f
+            paint.strokeCap = Paint.Cap.ROUND
+            paint.strokeJoin = Paint.Join.ROUND
+            paint.isAntiAlias = true
+        }
+
+    private fun setLabel(level: FreeBudsPro5Level) {
+        val down = popup == null
+        val chevron = symbol(14) {
+            moveTo(3f, if (down) 6f else 10f)
+            lineTo(8f, if (down) 11f else 5f)
+            lineTo(13f, if (down) 6f else 10f)
+        }
+        trigger.text = level.label
+        trigger.setCompoundDrawablesRelativeWithIntrinsicBounds(null, null, chevron, null)
+        trigger.contentDescription = "降噪档位，" + level.label
+    }
+
     fun render(state: EarbudState) {
         if (!bound) return
         val current = if (ModuleRuntimeGate.paused) null else state.pro5LevelFor(address)
-        title.alpha = if (current == null) alpha else 0f
-        title.importantForAccessibility = if (current == null) accessibility else View.IMPORTANT_FOR_ACCESSIBILITY_NO
-        choices.visibility = if (current == null) View.GONE else View.VISIBLE
-        if (current == null) return
-        // Do not paint a requested value on click or ACK. Only a new 2B 2A report can move selection.
-        val lightText = Color.luminance(title.currentTextColor) > 0.5f
-        for ((level, button) in buttons) {
-            val selected = level == current
-            if (button.background != null && button.isSelected == selected) continue
-            button.isSelected = selected
-            val ink = if (lightText) Color.WHITE else Color.BLACK
-            button.setTextColor(if (selected) Color.rgb(30, 98, 222) else ink)
-            button.background = GradientDrawable().apply {
-                cornerRadius = 1000f
-                setColor(if (selected) Color.WHITE else if (lightText) 0x25FFFFFF else 0x10000000)
-            }
+        val change = levelChange(shown, current)
+        if (change == LevelChange.NONE) return
+        shown = current
+        trigger.animate().cancel()
+        trigger.isEnabled = current != null
+        if (current == null) {
+            popup?.dismiss()
+            trigger.animate().alpha(0f).setDuration(FADE_MS).withEndAction {
+                if (shown == null) trigger.visibility = View.INVISIBLE
+            }.start()
+        } else {
+            setLabel(current)
+            (popup?.contentView as? LinearLayout)?.let { highlight(it, current) }
+            trigger.visibility = View.VISIBLE
+            // Never animate the host title or slide the native mode selection for level changes.
+            if (change == LevelChange.UPDATE) trigger.alpha = 0.72f
+            trigger.animate().alpha(1f).setDuration(FADE_MS).setInterpolator(DecelerateInterpolator()).start()
         }
     }
 
     fun unbind() {
         bound = false
-        buttons.values.forEach { it.setOnClickListener(null) }
-        title.alpha = alpha
-        title.importantForAccessibility = accessibility
+        trigger.animate().cancel()
+        trigger.setOnClickListener(null)
+        popup?.apply {
+            setOnDismissListener(null)
+            exitTransition = null
+            dismiss()
+        }
+        popup = null
         val index = parent.indexOfChild(frame)
         if (index < 0 || title.parent !== frame) return
         frame.removeView(title)
@@ -124,6 +247,8 @@ internal class FreeBudsPro5LevelRow private constructor(
     }
 
     companion object {
+        private const val FADE_MS = 140L
+
         fun attach(root: View, address: String, env: MiLinkCardEnvironment): FreeBudsPro5LevelRow? {
             val title = root.findMiLinkView("anc_card_text") as? TextView ?: return null
             val parent = title.parent as? LinearLayout ?: return null

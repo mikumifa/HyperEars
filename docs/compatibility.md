@@ -239,7 +239,7 @@ X5s Pro 使用 Bluetooth SIG 标准 SPP UUID 建立 RFCOMM 通道。该 UUID 只
 | 设备范围 | 层级 | 证据 | 识别与确认 | 电量 | 噪声模式 |
 |---|---|---|---|---|---|
 | HUAWEI FreeBuds 5i | 具体型号 | 实机验证 | 规范化型号精确匹配；固定优先 RFCOMM Channel 16；合法电量和状态帧分别确认对应能力 | 系统整机 → 私有组件 | 降噪、关闭、通透 |
-| HUAWEI FreeBuds Pro 5（T0023 / T0023C） | 具体型号 | [实机协议验证](huawei-freebuds-protocol.md#freebuds-pro-5) | 精确名称和 Channel 1，电量与模式分别确认 | 系统整机 → 左右耳与盒优先 | 降噪、关闭、通透，降噪下提供四档（待佩戴复核） |
+| HUAWEI FreeBuds Pro 5（T0023 / T0023C） | 具体型号 | [实机协议验证](huawei-freebuds-protocol.md#freebuds-pro-5) | 精确名称和 Channel 1，电量与模式分别确认 | 系统整机 → 左右耳与盒优先 | 降噪、关闭、通透，开启降噪后点标题右侧选择四档 |
 | HUAWEI FreeBuds Pro 3（T0018 / T0018C） | 具体型号 | 实机验证 | 规范化型号精确匹配；SPP 合法电量和状态帧分别确认对应能力 | 系统整机 → 私有组件 | 降噪、关闭、通透 + 降噪四档与透传两档（类型化扩展） |
 | HUAWEI FreeBuds 4 | 具体型号 | 公开实现 | 规范化型号精确匹配；Channel 1 合法电量和状态帧分别确认对应能力 | 系统整机 → 私有组件或整机 | 降噪、关闭 |
 | HUAWEI FreeClip 2 | 具体型号 | 实机验证 | 规范化型号精确匹配，Channel 1 合法电量帧启用[专用卡片](huawei-freebuds-protocol.md#freeclip-2开放式夹耳) | 系统整机 → 左右耳与盒优先 | 无（开放式夹耳，不开放降噪） |

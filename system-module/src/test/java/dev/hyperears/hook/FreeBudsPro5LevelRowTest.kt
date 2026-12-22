@@ -13,6 +13,25 @@ class FreeBudsPro5LevelRowTest {
     )
 
     @Test
+    fun onlyNewReportsChangeTheTitleAction() {
+        assertEquals(LevelChange.NONE, levelChange(null, null))
+        for (level in FreeBudsPro5Level.entries) {
+            assertEquals(LevelChange.SHOW, levelChange(null, level))
+            assertEquals(LevelChange.NONE, levelChange(level, level))
+            assertEquals(LevelChange.HIDE, levelChange(level, null))
+            for (other in FreeBudsPro5Level.entries.filterNot { it == level }) {
+                assertEquals(LevelChange.UPDATE, levelChange(level, other))
+            }
+        }
+    }
+
+    @Test
+    fun menuLabelsFollowTheConfirmedProtocolLevel() {
+        val labels = FreeBudsPro5Level.entries.map { it.wire to it.label }
+        assertEquals(listOf(3 to "智慧双擎", 1 to "轻度", 0 to "均衡", 2 to "深度"), labels)
+    }
+
+    @Test
     fun selectorRequiresConfirmedPro5AncAtTheBoundAddress() {
         val adapter = requireNotNull(EarbudAdapterRegistry.resolve(
             EarbudIdentity(deviceName = "FreeBuds Pro 5", standardHeadset = true),
@@ -35,6 +54,7 @@ class FreeBudsPro5LevelRowTest {
             state.copy(adapter = model.standardIntegrationProjection()),
             state.copy(adapter = model.copy(presentationId = HuaweiMiLinkPresentationIds.FREECLIP_2)),
             state.copy(adapter = model.copy(id = "huawei-freebuds-family")),
+            state.withFeature(NoiseModeFeatureState(NoiseMode.OFF)),
             state.withFeature(NoiseModeFeatureState(NoiseMode.TRANSPARENCY)),
             state.withFeature(FreeBudsPro5AncState(null)),
         )) assertNull(other.pro5LevelFor(address))
