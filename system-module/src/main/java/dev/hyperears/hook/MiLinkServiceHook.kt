@@ -87,7 +87,6 @@ internal class MiLinkServiceHook : HookContext() {
     @Volatile
     private var headsetDetailExtension: MiLinkHeadsetDetailExtension? = null
 
-    private val foldedOrder = MiLinkFoldedOrder()
     private var nearbyBattery: MiLinkNearbyBattery? = null
 
     override fun install() {
@@ -217,7 +216,7 @@ internal class MiLinkServiceHook : HookContext() {
                     val states = ProcessStateStore.snapshots().filter {
                         it.sessionActive && it.address?.let(deviceOwnership::isSystemOwned) == false
                     }
-                    result = MiLinkIconCursor.wrap(cursor, host, states, foldedOrder)
+                    result = MiLinkIconCursor.wrap(cursor, host, states)
                 }.onFailure { ModuleLog.debug("MiLink", "device icon projection unavailable") }
             }
         }.onFailure { ModuleLog.warn("MiLink", "optional device icon provider unavailable", it) }
@@ -867,7 +866,6 @@ internal class MiLinkServiceHook : HookContext() {
             pendingStages.clear()
         }
         ProcessStateStore.clear()
-        foldedOrder.clear()
         nearbyBattery?.clear()
     }
 
@@ -889,7 +887,6 @@ internal class MiLinkServiceHook : HookContext() {
         state.address?.let {
             val normalized = normalizeAddress(it)
             val systemOwned = deviceOwnership.isSystemOwned(it)
-            if (!state.sessionActive || systemOwned) foldedOrder.clear(it)
             nearbyBattery?.refresh(it, if (systemOwned) EarbudState() else state)
             if (state.sessionActive && !systemOwned) {
                 knownAddresses += normalized
@@ -932,7 +929,6 @@ internal class MiLinkServiceHook : HookContext() {
             pendingStages.remove(normalized)
         }
         headsetDetailExtension?.unbind(address)
-        foldedOrder.clear(address)
         nearbyBattery?.refresh(address, EarbudState())
         ModuleLog.debug(
             "MiLink",

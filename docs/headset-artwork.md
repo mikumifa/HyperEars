@@ -37,9 +37,11 @@ FreeBuds Pro 5 使用[白色产品图](../THIRD_PARTY_NOTICES.md#huawei-freebuds
 
 ## 系统蓝牙详情页合盖图
 
-从 4.1.0+pro5.5 起，FreeClip 2 与 FreeBuds Pro 5 的蓝牙详情页使用本项目单独绘制的
+4.1.0+pro5.5 和 4.1.0+pro5.6 使用项目绘制的合盖图。从 4.1.0+pro5.7 起，使用华为智慧音频的动画原帧生成
 `headset_huawei_freeclip_2_closed.png` 与 `headset_huawei_freebuds_pro_5_closed.png`。
 两张图片均为 600 × 600 透明 PNG，仅用于盒电量对应的 URI。看板、MiLink 和连接动画保留各自资源。
+FreeClip 2 使用浅色和深色首帧的背景差求透明度。Pro 5 使用连接动画第 33 秒左右的独立盒体及同帧蒙版。
+素材来源和许可说明见[第三方资源声明](../THIRD_PARTY_NOTICES.md#huawei-freebuds-pro-5-product-images)。
 
 ## FreeBuds Pro 5 内置资源
 

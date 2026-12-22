@@ -217,6 +217,7 @@ SonyHeadphonesClient 的 MIT 许可文本由其固定提交中的 `LICENSE` 提�
 | `fit_left_icon.png` | `headset_huawei_freebuds_pro_5_left.png` |
 | `fit_right_icon.png` | `headset_huawei_freebuds_pro_5_right.png` |
 | `mediacontroller_icon.png` | `headset_huawei_freebuds_pro_5_case.png`（居中裁为 600 × 600） |
+| `ear_connected_success_overlap.mp4` | `headset_huawei_freebuds_pro_5_closed.png`（33 秒处，提取合盖盒与对应蒙版） |
 
 前四张 PNG 保留原文件。双耳及左右耳三段连接动画由本项目用这些图像渲染。
 未分发智慧音频安装包、资源压缩包或原始视频。图像权利归华为或相应权利人所有，
@@ -232,8 +233,9 @@ SonyHeadphonesClient 的 MIT 许可文本由其固定提交中的 `LICENSE` 提�
 | `find_left_icon.png` | `headset_huawei_freeclip_2_left.png` |
 | `find_right_icon.png` | `headset_huawei_freeclip_2_right.png` |
 | `iv_device_logo.png` | `headset_huawei_freeclip_2_case.png`（开盒整机图） |
+| `iv_device_video.mp4`、`iv_device_video_dark.mp4` | `headset_huawei_freeclip_2_closed.png`（由两段首帧分离盒体与背景） |
 
-以上三张 PNG 保留原文件内容。双耳图 `headset_huawei_freeclip_2.png` 和双耳、左耳、右耳
+前三张 PNG 保留原文件内容。双耳图 `headset_huawei_freeclip_2.png` 和双耳、左耳、右耳
 三段 `*_connect.mp4` 由本项目使用左右耳图片排版、渲染。未分发智慧音频的原始视频、应用或资源压缩包。
 
 图片权利归华为或相应权利人所有。项目未确认这些图片及其衍生动画的公开再分发许可，
