@@ -32,6 +32,29 @@ object HuaweiFreebudsSppCodec {
     const val CMD_NOISE_WRITE = 0x2B04
     const val CMD_NOISE_CHANGE_NOTIFY = 0x2B03
 
+    const val CMD_MBB_FEATURE = 0x2BB4
+    private const val SPATIAL_FEATURE: Byte = 0x18
+
+    enum class SpatialMode(val wire: Byte) { OFF(0), TRACKING(1), FIXED(2) }
+
+    // TLV 3 is the separate listening scene. Read it for a full report but never overwrite it.
+    val querySpatial: ByteArray get() = packet(CMD_MBB_FEATURE, listOf(
+        1 to byteArrayOf(SPATIAL_FEATURE), 2 to byteArrayOf(), 3 to byteArrayOf(),
+    ))
+
+    fun spatialCommand(mode: SpatialMode): ByteArray = packet(CMD_MBB_FEATURE, listOf(
+        1 to byteArrayOf(SPATIAL_FEATURE), 2 to byteArrayOf(mode.wire),
+    ))
+
+    /** Only a full, validated report is evidence. A write echo contains no scene. */
+    fun parseSpatialReport(frame: Frame): SpatialMode? {
+        if (frame.command != CMD_MBB_FEATURE || frame.params[1]?.singleOrNull() != SPATIAL_FEATURE ||
+            frame.params[3]?.size != 1
+        ) return null
+        val mode = frame.params[2]?.singleOrNull() ?: return null
+        return SpatialMode.entries.firstOrNull { it.wire == mode }
+    }
+
     enum class NoiseMode(val wire: Int) {
         OFF(0x00),
         ANC(0x01),

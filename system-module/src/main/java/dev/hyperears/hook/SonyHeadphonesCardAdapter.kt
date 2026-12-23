@@ -162,7 +162,7 @@ internal abstract class MediaHeadsetCardAdapter(
         val limit = root.resources.displayMetrics.heightPixels - height
         val base = measureControls()
         if (base <= 0 || base > limit) return null
-        val spatial = MiLinkSpatialAudio.create(root, address, env.stateProvider, template)?.takeIf {
+        val spatial = MiLinkSpatialAudio.create(root, address, env, template)?.takeIf {
             controls.addView(it.section)
             if (measureControls() <= limit) true else {
                 controls.removeView(it.section)
@@ -300,7 +300,7 @@ internal abstract class MediaHeadsetCardAdapter(
         val settings = root.findMiLinkView("headset_more_settings")
         val content = settings?.parent as? LinearLayout
         val spatial = if (content?.orientation == LinearLayout.VERTICAL) {
-            MiLinkSpatialAudio.create(root, address, env.stateProvider)?.also {
+            MiLinkSpatialAudio.create(root, address, env)?.also {
                 content.addView(it.section, content.indexOfChild(settings))
                 it.bind(root)
             }

@@ -5,6 +5,7 @@ import dev.hyperears.protocol.huawei.HuaweiFreebudsSppCodec
 internal data class HuaweiProtocolProfile(
     val noiseModes: Set<NoiseMode>,
     val extension: HuaweiProtocolExtension? = null,
+    val independentSpatial: Boolean = false,
     val preferComponentBattery: Boolean = false,
 ) {
     val noiseTelemetryEnabled: Boolean get() = noiseModes.isNotEmpty()
@@ -55,27 +56,30 @@ internal abstract class HuaweiFreebudsProtocolAdapter(
     )
 
     override val featureStateContract: DeviceFeatureStateContract =
-        if (profile.extension != null) {
-            StandardDeviceFeatureStateContract.extending { _, state ->
-                profile.extension.acceptsState(state)
-            }
-        } else {
-            StandardDeviceFeatureStateContract
+        StandardDeviceFeatureStateContract.extending { _, state ->
+            (profile.independentSpatial && state is HuaweiSpatialState) ||
+                profile.extension?.acceptsState(state) == true
         }
 
     override val controlRequestContract: ControlRequestContract =
-        if (profile.extension != null) {
-            StandardControlRequestContract.extending { adapter, request ->
-                profile.extension.supportsRequest(adapter, request)
-            }
-        } else {
-            StandardControlRequestContract
+        StandardControlRequestContract.extending { adapter, request ->
+            if (request is SetHuaweiSpatialMode) {
+                profile.independentSpatial && adapter.effectiveBatterySource() == BatterySource.PRIVATE_PROTOCOL &&
+                    adapter.runtimeState().features.get<HuaweiSpatialState>()?.mode?.let { it != request.mode } == true
+            } else profile.extension?.supportsRequest(adapter, request) == true
         }
 
     override fun createProtocolSession(): ProtocolSession = HuaweiFreebudsProtocolSession(profile)
 
     override fun controlPolicy(request: ControlRequest): ControlExecutionPolicy =
-        profile.extension?.controlPolicy(request) ?: super.controlPolicy(request)
+        if (profile.independentSpatial && request is SetHuaweiSpatialMode) {
+            ControlExecutionPolicy(readbackDelayMs = 450)
+        } else profile.extension?.controlPolicy(request) ?: super.controlPolicy(request)
+
+    override fun onProtocolReset() {
+        super.onProtocolReset()
+        if (profile.independentSpatial) removeFeatureState(HuaweiSpatialState.FEATURE_ID)
+    }
 
     override fun onInitialProtocolUnavailable(): InitialProtocolFailureResolution =
         InitialProtocolFailureResolution.KeepDormant
@@ -133,7 +137,7 @@ internal class HuaweiFreeClipAdapter : HuaweiFreebudsProtocolAdapter(
 internal class HuaweiFreeClip2Adapter : HuaweiFreebudsProtocolAdapter(
     endpointPrefix = "huawei-freeclip-2",
     channelNumbers = listOf(1),
-    profile = FREECLIP_PROFILE.copy(preferComponentBattery = true),
+    profile = FREECLIP_PROFILE.copy(independentSpatial = true, preferComponentBattery = true),
 ) {
     override val id: String = ID
     override val displayName: String = "HUAWEI FreeClip 2"
@@ -162,7 +166,11 @@ internal class HuaweiFreeClip2Adapter : HuaweiFreebudsProtocolAdapter(
 internal class HuaweiFreeBudsPro5Adapter : HuaweiFreebudsProtocolAdapter(
     endpointPrefix = "huawei-freebuds-pro-5",
     channelNumbers = listOf(1),
-    profile = HUAWEI_FAMILY_PROFILE.copy(preferComponentBattery = true, extension = FreeBudsPro5Anc),
+    profile = HUAWEI_FAMILY_PROFILE.copy(
+        independentSpatial = true,
+        preferComponentBattery = true,
+        extension = FreeBudsPro5Anc,
+    ),
 ) {
     override val id: String = ID
     override val displayName: String = "HUAWEI FreeBuds Pro 5"
@@ -263,12 +271,19 @@ private class HuaweiFreebudsProtocolSession(
                 ?.let { listOf(HuaweiFreebudsSppCodec.noiseModeCommand(it.toHuaweiWireMode())) }
                 .orEmpty()
 
+        is SetHuaweiSpatialMode -> if (profile.independentSpatial) {
+            listOf(HuaweiFreebudsSppCodec.spatialCommand(request.mode.wireMode()))
+        } else emptyList()
+
         else -> profile.extension?.encode(request)?.let(::listOf).orEmpty()
     }
 
     override fun query(request: TelemetryQuery): List<ByteArray> = when (request) {
         TelemetryQuery.RefreshAll -> telemetryQueries()
         is TelemetryQuery.RefreshFeature -> when {
+            request.featureId == HuaweiSpatialState.FEATURE_ID && profile.independentSpatial ->
+                listOf(HuaweiFreebudsSppCodec.querySpatial)
+
             request.featureId == BatteryFeatureState.FEATURE_ID ->
                 listOf(HuaweiFreebudsSppCodec.queryBattery)
 
@@ -288,6 +303,8 @@ private class HuaweiFreebudsProtocolSession(
                 .takeIf { profile.noiseTelemetryEnabled }
                 .orEmpty()
 
+        is SetHuaweiSpatialMode -> query(TelemetryQuery.RefreshFeature(HuaweiSpatialState.FEATURE_ID))
+
         else -> profile.extension?.readback(request).orEmpty()
     }
 
@@ -300,6 +317,12 @@ private class HuaweiFreebudsProtocolSession(
     override fun offer(bytes: ByteArray): List<ProtocolEvent> = buildList {
         decoder.offer(bytes).forEach { frameBytes ->
             val frame = HuaweiFreebudsSppCodec.parseFrame(frameBytes) ?: return@forEach
+            if (profile.independentSpatial && frame.command == HuaweiFreebudsSppCodec.CMD_MBB_FEATURE) {
+                HuaweiFreebudsSppCodec.parseSpatialReport(frame)?.let {
+                    add(ProtocolEvent.FeatureStateChanged(it.toSpatialState()))
+                }
+                return@forEach
+            }
             if (frame.command == HuaweiFreebudsSppCodec.CMD_NOISE_CHANGE_NOTIFY) {
                 if (profile.noiseTelemetryEnabled) pendingNoiseRefresh = true
                 return@forEach
@@ -358,6 +381,7 @@ private class HuaweiFreebudsProtocolSession(
     private fun telemetryQueries(): List<ByteArray> = buildList {
         add(HuaweiFreebudsSppCodec.queryBattery)
         if (profile.noiseTelemetryEnabled) add(HuaweiFreebudsSppCodec.queryNoiseState)
+        if (profile.independentSpatial) add(HuaweiFreebudsSppCodec.querySpatial)
     }
 
     private fun MutableList<ProtocolEvent>.publishHandshakeIfNeeded() {

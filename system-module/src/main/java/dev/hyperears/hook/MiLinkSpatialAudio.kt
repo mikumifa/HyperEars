@@ -14,9 +14,9 @@ import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
+import androidx.core.view.allViews
 import androidx.core.view.isEmpty
 import dev.hyperears.bridge.ModuleRuntimeGate
-import dev.hyperears.integration.EarbudState
 import dev.hyperears.integration.SonyAdapterRegistry
 import dev.hyperears.integration.SonyMiLinkPresentationIds
 import dev.hyperears.integration.HuaweiMiLinkPresentationIds
@@ -97,8 +97,20 @@ internal class MiLinkSpatialAudio private constructor(
     private val control: SpatialEffectControl,
     private val canStartTracking: Boolean,
     private val nativeRow: View?,
+    private val huawei: HuaweiSpatialControl?,
 ) {
     private val context = section.context
+    private val spatialLabel = if (huawei == null) null else
+        buttons[SpatialMode.IMMERSIVE]?.allViews?.filterIsInstance<TextView>()?.firstOrNull()
+    private val originalLabel = spatialLabel?.text
+    private var earbudRow = false
+    private val earbudTimeout = Runnable {
+        if (huawei?.status()?.pending == true && bound && section.isShown) {
+            Toast.makeText(context, "耳机未确认空间音频模式", Toast.LENGTH_SHORT).show()
+        }
+        huawei?.cancelWait()
+        refresh()
+    }
     private val titleText = title.text
     private var bound = false
     private var registered = false
@@ -132,7 +144,7 @@ internal class MiLinkSpatialAudio private constructor(
                 addAction("android.bluetooth.a2dp.profile.action.ACTIVE_DEVICE_CHANGED")
             }, Context.RECEIVER_NOT_EXPORTED)
         }.isSuccess
-        if (SpatialMode.TRACKING in buttons) {
+        if (huawei == null && SpatialMode.TRACKING in buttons) {
             runCatching { context.getSystemService(AudioManager::class.java)?.registerAudioPlaybackCallback(playback, null) }
             observed = runCatching {
                 requireNotNull(context.getSystemService(AudioManager::class.java)).spatializer.also {
@@ -143,6 +155,22 @@ internal class MiLinkSpatialAudio private constructor(
         buttons.forEach { (mode, button) ->
             button.setOnClickListener {
                 if (!bound || !section.isShown) return@setOnClickListener
+                if (huawei != null) {
+                    // Never reinterpret a tap on a phone effect as an earbud request or vice versa.
+                    if (earbudRow != huawei.hasReport()) {
+                        refresh()
+                        return@setOnClickListener
+                    }
+                    if (earbudRow) {
+                        if (huawei.select(mode)) {
+                            section.removeCallbacks(earbudTimeout)
+                            section.postDelayed(earbudTimeout, 2200)
+                            scheduleReadback()
+                        }
+                        refresh()
+                        return@setOnClickListener
+                    }
+                }
                 val current = control.current()
                 // On this ROM the sensor appears only after the phone effect has started.
                 awaitingSensor = mode == SpatialMode.TRACKING && canStartTracking &&
@@ -184,11 +212,42 @@ internal class MiLinkSpatialAudio private constructor(
         section.postDelayed(readback, 600)
     }
 
+    private fun refreshHuawei(): Boolean {
+        val controller = huawei ?: return false
+        earbudRow = controller.hasReport()
+        buttons[SpatialMode.TRACKING]?.visibility = if (earbudRow) View.VISIBLE else View.GONE
+        spatialLabel?.let {
+            val text = if (earbudRow) "固定" else originalLabel
+            if (it.text != text) it.text = text
+        }
+        if (!earbudRow) {
+            controller.cancelWait()
+            return false
+        }
+        val status = controller.status()
+        val label = when {
+            status == null && !runCatching(routed).getOrDefault(false) -> "空间音频 · 请先切换媒体输出"
+            status == null -> "空间音频 · 暂不可用"
+            status.phoneActive -> "请先关闭手机沉浸声"
+            status.pending -> "空间音频 · 等待耳机确认"
+            else -> "空间音频"
+        }
+        if (title.text != label) title.text = label
+        buttons.forEach { (mode, button) ->
+            button.isEnabled = status?.allows(mode) == true
+            button.alpha = if (button.isEnabled || status?.pending == true) 1f else 0.45f
+            val selected = status?.mode == mode && !status.phoneActive
+            if (button.isSelected != selected) button.isSelected = selected
+        }
+        return true
+    }
+
     fun refresh() {
         if (!bound || section.visibility != View.VISIBLE) {
             awaitingSensor = false
             return
         }
+        if (refreshHuawei()) return
         val current = control.current()
         if (current == null) awaitingSensor = false
         val label = when {
@@ -197,7 +256,7 @@ internal class MiLinkSpatialAudio private constructor(
             awaitingSensor -> "$titleText · 正在连接追踪器"
             current.waitingForTracking -> "$titleText · 已选追踪，等待生效"
             current.enabled && current.tracker?.active == true -> "$titleText · 追踪中"
-            current.enabled && current.tracker == null && SpatialMode.TRACKING in buttons ->
+            current.enabled && current.tracker == null && huawei == null && SpatialMode.TRACKING in buttons ->
                 "$titleText · 追踪器不可用"
             else -> titleText
         }
@@ -212,10 +271,12 @@ internal class MiLinkSpatialAudio private constructor(
 
     fun unbind(root: View) {
         bound = false
+        section.removeCallbacks(earbudTimeout)
+        huawei?.cancelWait()
         awaitingSensor = false
         section.removeCallbacks(sensorTimeout)
         section.removeCallbacks(readback)
-        if (SpatialMode.TRACKING in buttons) {
+        if (huawei == null && SpatialMode.TRACKING in buttons) {
             runCatching { context.getSystemService(AudioManager::class.java)?.unregisterAudioPlaybackCallback(playback) }
         }
         if (registered) runCatching { context.unregisterReceiver(updates) }
@@ -248,7 +309,8 @@ internal class MiLinkSpatialAudio private constructor(
         }
 
         @SuppressLint("DiscouragedApi", "InflateParams")
-        fun create(root: View, address: String, state: (String) -> EarbudState, template: View? = null) = runCatching {
+        fun create(root: View, address: String, env: MiLinkCardEnvironment, template: View? = null) = runCatching {
+            val state = env.stateProvider
             val context = root.context
             val audio = requireNotNull(context.getSystemService(AudioManager::class.java))
             val effect = PhoneSpatialEffect(context)
@@ -268,7 +330,11 @@ internal class MiLinkSpatialAudio private constructor(
             }.apply { isAccessible = true }
             val candidate = state(address).adapter?.let(SonyAdapterRegistry::hasHeadTrackerCandidate) == true
             val tracker = if (candidate) runCatching { MiLinkHeadTracker(audio, address) }.getOrNull() else null
-            val buttons = SpatialMode.entries.filter { it != SpatialMode.TRACKING || candidate }.associateWith {
+            val huaweiModel = state(address).adapter?.let(HuaweiMiLinkPresentationIds::hasConfirmedCard) == true
+            val order = if (huaweiModel) {
+                listOf(SpatialMode.OFF, SpatialMode.IMMERSIVE, SpatialMode.TRACKING)
+            } else SpatialMode.entries.filter { it != SpatialMode.TRACKING || candidate }
+            val buttons = order.associateWith {
                 val (mode, icon) = when (it) {
                     SpatialMode.IMMERSIVE -> "spatial" to "headset_audio_effect_spatial_selector"
                     SpatialMode.TRACKING -> "head_tracking" to "headset_head_tracking_selector"
@@ -294,8 +360,18 @@ internal class MiLinkSpatialAudio private constructor(
                         current.adapter?.let(HuaweiMiLinkPresentationIds::supportsMediaShortcut) == true) &&
                     native?.visibility != View.VISIBLE && audio.soleMediaOutput(address) != null && effect.available()
             }, effect::read, effect::write, { tracker?.read() }, { requireNotNull(tracker).set(it) })
+            val huawei = if (!huaweiModel) null else HuaweiSpatialControl(
+                report = { state(address).huaweiSpatialFor(address) },
+                eligible = {
+                    !ModuleRuntimeGate.paused && native?.visibility != View.VISIBLE &&
+                        audio.soleMediaOutput(address) != null
+                },
+                phoneActive = effect::read,
+                disablePhone = { control.select(SpatialMode.OFF) },
+                send = { env.controlSender(address, it) },
+            )
             MiLinkSpatialAudio(section, title, { audio.soleMediaOutput(address) != null }, buttons, control,
-                tracker != null, native)
+                tracker != null, native, huawei)
         }.onFailure { ModuleLog.debug("MiLinkUi", "phone spatial effect unavailable: ${it.javaClass.simpleName}") }.getOrNull()
     }
 }

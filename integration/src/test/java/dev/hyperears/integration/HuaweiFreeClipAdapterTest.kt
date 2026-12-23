@@ -49,16 +49,16 @@ class HuaweiFreeClipAdapterTest {
     }
 
     @Test
-    fun handshakeAndRefreshSendOnlyTheBatteryQuery() {
+    fun handshakeAndRefreshQueryBatteryAndSpatialWithoutNoise() {
         assertEquals(
-            listOf(HuaweiFreebudsSppCodec.queryBattery.toList()),
+            listOf(HuaweiFreebudsSppCodec.queryBattery.toList(), HuaweiFreebudsSppCodec.querySpatial.toList()),
             adapter.beginHandshake().commands.map(ByteArray::toList),
         )
 
         val refresh = adapter.executeControl(StandardControlRequest.Refresh)
         assertTrue(refresh.accepted)
         assertEquals(
-            listOf(HuaweiFreebudsSppCodec.queryBattery.toList()),
+            listOf(HuaweiFreebudsSppCodec.queryBattery.toList(), HuaweiFreebudsSppCodec.querySpatial.toList()),
             refresh.commands.map(ByteArray::toList),
         )
         assertEquals(

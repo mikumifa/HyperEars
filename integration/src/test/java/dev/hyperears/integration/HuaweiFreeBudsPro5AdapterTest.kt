@@ -35,7 +35,8 @@ class HuaweiFreeBudsPro5AdapterTest {
         assertEquals(4000L, adapter.snapshot().componentBatteryGraceMs(0))
         assertEquals(0L, adapter.snapshot().componentBatteryGraceMs(4000))
         val queries = adapter.beginHandshake().commands
-        assertEquals(2, queries.size)
+        assertEquals(3, queries.size)
+        assertArrayEquals(HuaweiFreebudsSppCodec.querySpatial, queries[2])
         assertArrayEquals(HuaweiFreebudsSppCodec.queryBattery, queries[0])
         assertArrayEquals(HuaweiFreebudsSppCodec.queryNoiseState, queries[1])
         assertNull(adapter.receive(battery.copyOf().also { it[it.lastIndex] = 0 }).handshake)
