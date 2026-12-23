@@ -30,34 +30,57 @@ internal class HuaweiSpatialControl(
     private val eligible: () -> Boolean,
     private val phoneActive: () -> Boolean,
     private val disablePhone: () -> Boolean,
+    private val session: () -> String?,
     private val send: (SetHuaweiSpatialMode) -> Unit,
 ) {
-    data class Status(val mode: SpatialMode, val phoneActive: Boolean, val pending: Boolean) {
-        fun allows(target: SpatialMode) = !pending && (!phoneActive || target == SpatialMode.OFF)
-    }
+    data class Status(val mode: SpatialMode, val phoneActive: Boolean, val pending: Boolean)
 
-    private var pending: HuaweiSpatialMode? = null
+    private data class Request(val mode: HuaweiSpatialMode, val session: String, val waitingForPhone: Boolean)
+    private var request: Request? = null
+    val waitingForPhone get() = request?.waitingForPhone == true
 
     fun hasReport() = report() != null
 
-    fun status(): Status? = runCatching {
-        val mode = report() ?: return null
-        if (!eligible()) return null
-        if (mode == pending) pending = null
-        Status(mode.button, phoneActive(), pending != null)
-    }.getOrNull()
+    /** Passive renders never send commands, even if a system broadcast arrives during disablePhone. */
+    fun status(): Status? {
+        val status = runCatching {
+            val token = session() ?: return@runCatching null
+            val mode = report() ?: return@runCatching null
+            if (!eligible()) return@runCatching null
+            val active = phoneActive()
+            request?.let {
+                if (it.session != token || (!active && it.mode == mode)) cancelWait()
+            }
+            Status(mode.button, active, request != null)
+        }.getOrNull()
+        if (status == null) cancelWait()
+        return status
+    }
 
     fun select(target: SpatialMode): Boolean {
         val current = status() ?: return false
-        if (!current.allows(target)) return false
-        // When the phone effect is on the row explicitly offers to turn that effect off first.
-        if (current.phoneActive) return runCatching(disablePhone).getOrDefault(false)
-        if (current.mode == target) return true
-        val requested = HuaweiSpatialMode.entries.single { it.button == target }
-        pending = requested
-        return runCatching { send(SetHuaweiSpatialMode(requested)) }
-            .onFailure { pending = null }.isSuccess
+        if (current.pending) return false
+        if (!current.phoneActive && current.mode == target) return true
+        val token = session() ?: return false
+        val mode = HuaweiSpatialMode.entries.single { it.button == target }
+        request = Request(mode, token, waitingForPhone = true)
+        if (current.phoneActive && !runCatching(disablePhone).getOrDefault(false)) {
+            cancelWait()
+            return false
+        }
+        return advance()
     }
 
-    fun cancelWait() { pending = null }
+    /** Revalidate the original session and output after HyperOS has applied the effect change. */
+    fun advance(): Boolean {
+        val next = request?.takeIf { it.waitingForPhone } ?: return false
+        val current = status() ?: return false
+        if (request != next) return !current.phoneActive && current.mode == next.mode.button
+        if (current.phoneActive) return true
+        request = next.copy(waitingForPhone = false)
+        return runCatching { send(SetHuaweiSpatialMode(next.mode)) }
+            .onFailure { cancelWait() }.isSuccess
+    }
+
+    fun cancelWait() { request = null }
 }

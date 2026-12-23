@@ -10,7 +10,11 @@ class HuaweiSpatialControlTest {
     private var phone = false
     private var eligible = true
     private val writes = mutableListOf<SetHuaweiSpatialMode>()
-    private val control = HuaweiSpatialControl({ reported }, { eligible }, { phone }, { phone = false; true }, writes::add)
+    private var token: String? = "session-a"
+    private var disable: () -> Boolean = { phone = false; true }
+    private val control = HuaweiSpatialControl(
+        { reported }, { eligible }, { phone }, { disable() }, { token }, writes::add,
+    )
 
     @Test
     fun waitForConfirmationAndHandleTimeoutOrRouteChange() {
@@ -33,17 +37,92 @@ class HuaweiSpatialControlTest {
     }
 
     @Test
-    fun phoneEffectMustBeExplicitlyDisabledBeforeActivatingHeadsetRendering() {
+    fun oneTapDisablesPhoneAndRequestsEitherHeadsetMode() {
+        for (mode in listOf(HuaweiSpatialMode.FIXED, HuaweiSpatialMode.TRACKING)) {
+            phone = true
+            reported = HuaweiSpatialMode.OFF
+            assertTrue(control.select(mode.button))
+            assertFalse(phone)
+            assertEquals(mode, writes.single().mode)
+            assertEquals(SpatialMode.OFF, control.status()?.mode)
+            reported = mode
+            assertFalse(control.status()!!.pending)
+            writes.clear()
+        }
+    }
+
+    @Test
+    fun deferredPhoneConfirmationSendsOnceWithoutAnotherTap() {
         phone = true
+        disable = { true }
+        assertTrue(control.select(SpatialMode.TRACKING))
+        assertTrue(control.waitingForPhone)
+        assertFalse(control.select(SpatialMode.IMMERSIVE))
+        assertTrue(control.advance())
+        assertTrue(writes.isEmpty())
+        phone = false
+        assertTrue(control.status()!!.pending)
+        assertTrue(writes.isEmpty())
+        assertTrue(control.advance())
+        assertFalse(control.waitingForPhone)
+        assertFalse(control.advance())
+        assertEquals(HuaweiSpatialMode.TRACKING, writes.single().mode)
+        reported = HuaweiSpatialMode.TRACKING
+        assertFalse(control.status()!!.pending)
+    }
+
+    @Test
+    fun timeoutOrLostSessionCannotWriteToAnotherOutput() {
+        phone = true
+        disable = { true }
+        for (cancel in listOf<() -> Unit>(
+            { control.cancelWait() }, { eligible = false }, { reported = null }, { token = null }, { token = "new" },
+        )) {
+            token = "session-a"
+            reported = HuaweiSpatialMode.OFF
+            eligible = true
+            phone = true
+            assertTrue(control.select(SpatialMode.IMMERSIVE))
+            cancel()
+            phone = false
+            assertFalse(control.advance())
+            assertFalse(control.waitingForPhone)
+            assertTrue(writes.isEmpty())
+        }
+    }
+
+    @Test
+    fun refusedOrFailedPhoneChangeNeverEnablesHeadset() {
+        phone = true
+        disable = { false }
         assertFalse(control.select(SpatialMode.TRACKING))
-        assertTrue(phone)
+        disable = { error("effect unavailable") }
+        assertFalse(control.select(SpatialMode.IMMERSIVE))
+        assertFalse(control.status()!!.pending)
+        assertTrue(writes.isEmpty())
+    }
+
+    @Test
+    fun offTurnsOffBothEffectsAndSkipsAnUnnecessaryHeadsetWrite() {
+        phone = true
         assertTrue(control.select(SpatialMode.OFF))
         assertFalse(phone)
         assertTrue(writes.isEmpty())
-        assertTrue(control.select(SpatialMode.TRACKING))
+        phone = true
         reported = HuaweiSpatialMode.TRACKING
-        assertEquals(SpatialMode.TRACKING, control.status()?.mode)
+        assertTrue(control.select(SpatialMode.OFF))
+        assertFalse(phone)
+        assertEquals(HuaweiSpatialMode.OFF, writes.single().mode)
+    }
+
+    @Test
+    fun alreadySelectedHeadsetModeOnlyNeedsThePhoneEffectDisabled() {
+        phone = true
+        reported = HuaweiSpatialMode.FIXED
+        assertTrue(control.select(SpatialMode.IMMERSIVE))
+        assertFalse(phone)
         assertFalse(control.status()!!.pending)
+        assertTrue(writes.isEmpty())
     }
 
     @Test

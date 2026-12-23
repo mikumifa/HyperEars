@@ -17,6 +17,7 @@ import android.widget.Toast
 import androidx.core.view.allViews
 import androidx.core.view.isEmpty
 import dev.hyperears.bridge.ModuleRuntimeGate
+import dev.hyperears.bridge.ProcessStateStore
 import dev.hyperears.integration.SonyAdapterRegistry
 import dev.hyperears.integration.SonyMiLinkPresentationIds
 import dev.hyperears.integration.HuaweiMiLinkPresentationIds
@@ -104,6 +105,26 @@ internal class MiLinkSpatialAudio private constructor(
         buttons[SpatialMode.IMMERSIVE]?.allViews?.filterIsInstance<TextView>()?.firstOrNull()
     private val originalLabel = spatialLabel?.text
     private var earbudRow = false
+    // AudioEffectCenter can acknowledge a write before isEffectActive changes. Do not block MiLink.
+    private val phoneReadback = object : Runnable {
+        override fun run() {
+            val controller = huawei ?: return
+            if (!bound || !section.isShown || !controller.waitingForPhone) {
+                controller.cancelWait()
+                return
+            }
+            if (controller.advance()) scheduleHuaweiReadback()
+            refresh()
+        }
+    }
+    private val phoneTimeout = Runnable {
+        section.removeCallbacks(phoneReadback)
+        if (bound && section.isShown && huawei?.waitingForPhone == true) {
+            Toast.makeText(context, "手机沉浸声未关闭，请重试", Toast.LENGTH_SHORT).show()
+        }
+        huawei?.cancelWait()
+        refresh()
+    }
     private val earbudTimeout = Runnable {
         if (huawei?.status()?.pending == true && bound && section.isShown) {
             Toast.makeText(context, "耳机未确认空间音频模式", Toast.LENGTH_SHORT).show()
@@ -162,10 +183,12 @@ internal class MiLinkSpatialAudio private constructor(
                         return@setOnClickListener
                     }
                     if (earbudRow) {
+                        cancelHuaweiCallbacks()
                         if (huawei.select(mode)) {
-                            section.removeCallbacks(earbudTimeout)
-                            section.postDelayed(earbudTimeout, 2200)
-                            scheduleReadback()
+                            if (huawei.waitingForPhone) section.postDelayed(phoneTimeout, 1600)
+                            scheduleHuaweiReadback()
+                        } else {
+                            Toast.makeText(context, "空间音频切换失败，请重试", Toast.LENGTH_SHORT).show()
                         }
                         refresh()
                         return@setOnClickListener
@@ -212,6 +235,22 @@ internal class MiLinkSpatialAudio private constructor(
         section.postDelayed(readback, 600)
     }
 
+    private fun cancelHuaweiCallbacks() {
+        section.removeCallbacks(phoneReadback)
+        section.removeCallbacks(phoneTimeout)
+        section.removeCallbacks(earbudTimeout)
+    }
+
+    private fun scheduleHuaweiReadback() {
+        if (huawei?.waitingForPhone == true) {
+            section.postDelayed(phoneReadback, 100)
+        } else {
+            section.removeCallbacks(phoneTimeout)
+            section.postDelayed(earbudTimeout, 2200)
+            scheduleReadback()
+        }
+    }
+
     private fun refreshHuawei(): Boolean {
         val controller = huawei ?: return false
         earbudRow = controller.hasReport()
@@ -221,20 +260,22 @@ internal class MiLinkSpatialAudio private constructor(
             if (it.text != text) it.text = text
         }
         if (!earbudRow) {
+            cancelHuaweiCallbacks()
             controller.cancelWait()
             return false
         }
         val status = controller.status()
+        if (status?.pending != true) cancelHuaweiCallbacks()
         val label = when {
             status == null && !runCatching(routed).getOrDefault(false) -> "空间音频 · 请先切换媒体输出"
             status == null -> "空间音频 · 暂不可用"
-            status.phoneActive -> "请先关闭手机沉浸声"
+            controller.waitingForPhone -> "空间音频 · 正在关闭沉浸声"
             status.pending -> "空间音频 · 等待耳机确认"
             else -> "空间音频"
         }
         if (title.text != label) title.text = label
         buttons.forEach { (mode, button) ->
-            button.isEnabled = status?.allows(mode) == true
+            button.isEnabled = status != null && !status.pending
             button.alpha = if (button.isEnabled || status?.pending == true) 1f else 0.45f
             val selected = status?.mode == mode && !status.phoneActive
             if (button.isSelected != selected) button.isSelected = selected
@@ -245,6 +286,8 @@ internal class MiLinkSpatialAudio private constructor(
     fun refresh() {
         if (!bound || section.visibility != View.VISIBLE) {
             awaitingSensor = false
+            cancelHuaweiCallbacks()
+            huawei?.cancelWait()
             return
         }
         if (refreshHuawei()) return
@@ -271,7 +314,7 @@ internal class MiLinkSpatialAudio private constructor(
 
     fun unbind(root: View) {
         bound = false
-        section.removeCallbacks(earbudTimeout)
+        cancelHuaweiCallbacks()
         huawei?.cancelWait()
         awaitingSensor = false
         section.removeCallbacks(sensorTimeout)
@@ -368,6 +411,7 @@ internal class MiLinkSpatialAudio private constructor(
                 },
                 phoneActive = effect::read,
                 disablePhone = { control.select(SpatialMode.OFF) },
+                session = { ProcessStateStore.sessionToken(address) },
                 send = { env.controlSender(address, it) },
             )
             MiLinkSpatialAudio(section, title, { audio.soleMediaOutput(address) != null }, buttons, control,
