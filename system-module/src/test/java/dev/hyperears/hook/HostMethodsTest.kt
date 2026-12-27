@@ -48,6 +48,16 @@ class HostMethodsTest {
         assertThrows(NoSuchMethodException::class.java) { callMethod(host, "invoke", 7) }
     }
 
+    @Test
+    fun meterReceivesZeroAndTheMatchingChargeFlagUsingPrimitiveParameters() {
+        val meter = object {
+            fun setBattery(percent: Int, charging: Boolean) = percent to charging
+            fun setBattery(percent: Int, label: String) = percent to label
+        }
+        assertEquals(0 to false, callMethod(meter, "setBattery", 0, false))
+        assertEquals(59 to true, callMethod(meter, "setBattery", 59, true))
+    }
+
     private class Listener {
         var count = 0
         fun onAncStateChanged(device: String, mode: Int) {
