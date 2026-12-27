@@ -67,9 +67,10 @@ internal class MiLinkNearbyBattery {
     private fun render(row: View, binding: Binding, state: EarbudState) {
         val reading = state.takeIf { binding.address.equals(it.address, ignoreCase = true) }
             ?.nearbyBattery()?.reading ?: return restore(row, binding)
+        val percent = reading.percent ?: return restore(row, binding)
         val meter = row.findMiLinkView("mlBatteryView") ?: return
         runCatching {
-            callMethod(meter, "setBattery", reading.percent, reading.charging)
+            callMethod(meter, "setBattery", percent, reading.charging)
             fun show(name: String, visibility: Int) {
                 val view = row.findMiLinkView(name) ?: return
                 binding.original.putIfAbsent(name, view.visibility)

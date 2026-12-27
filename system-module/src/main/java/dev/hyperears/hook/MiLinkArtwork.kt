@@ -12,7 +12,8 @@ import dev.hyperears.integration.HeadsetArtworkId
 import dev.hyperears.presentation.NativeArtworkLoader
 import java.lang.ref.WeakReference
 import java.util.WeakHashMap
-import java.util.concurrent.Executors
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.asExecutor
 
 /** Main-thread tickets. A rebind to the same device still invalidates the previous delivery. */
 internal class ArtworkRequests<T : Any> {
@@ -38,7 +39,7 @@ internal class ArtworkRequests<T : Any> {
 /** One bounded bitmap cache for the nearby list and detail overlays in this MiLink process. */
 internal object MiLinkArtwork {
     private val main by lazy { Handler(Looper.getMainLooper()) }
-    private val worker = Executors.newSingleThreadExecutor { Thread(it, "HyperEars-MiLink-artwork") }
+    private val worker by lazy { Dispatchers.IO.limitedParallelism(1).asExecutor() }
     private val requests = ArtworkRequests<View>()
     @Volatile private var loader: NativeArtworkLoader? = null
 
