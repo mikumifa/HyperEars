@@ -22,27 +22,36 @@ class VersionOrderTest {
     }
 
     @Test
-    fun parsesOnlyTheRepositoriesTrustedReleaseRedirect() {
-        assertEquals(
-            ReleaseInfo(
-                version = "2.2.1",
-                pageUrl = "https://github.com/silverpoetry/HyperEars/releases/tag/v2.2.1",
-            ),
-            GitHubReleaseUrl.parse(
-                "https://github.com/silverpoetry/HyperEars/releases/tag/v2.2.1",
-            ),
-        )
-        assertEquals(
-            null,
-            GitHubReleaseUrl.parse(
-                "https://github.com/other/HyperEars/releases/tag/v99.0.0",
-            ),
-        )
-        assertEquals(
-            null,
-            GitHubReleaseUrl.parse(
-                "https://example.com/silverpoetry/HyperEars/releases/tag/v99.0.0",
-            ),
-        )
+    fun personalRevisionsAreNumericAndNeverOverrideTheBaseVersion() {
+        assertTrue(PersonalVersion.compare("4.1.0+pro5.13", "4.1.0+pro5.12") > 0)
+        assertTrue(PersonalVersion.compare("4.1.0+pro5.9", "4.1.0+pro5.10") < 0)
+        assertEquals(0, PersonalVersion.compare("4.1.0+pro5.13", "4.1.0+pro5.13"))
+        assertTrue(PersonalVersion.compare("4.2.0+pro5.1", "4.1.0+pro5.99") > 0)
+        assertEquals(0, VersionOrder.compare("4.1.0+pro5.13", "4.1.0+pro5.12"))
+    }
+
+    @Test
+    fun acceptsGithubRedirectsWithEitherSpellingOfThePlusSign() {
+        val releases = "https://github.com/mikumifa/HyperEars/releases"
+        assertEquals("$releases/latest", GitHubReleaseUrl.LATEST)
+        for (tag in listOf("v4.1.0+pro5.13", "v4.1.0%2Bpro5.13")) {
+            val url = "$releases/tag/$tag"
+            assertEquals(ReleaseInfo("4.1.0+pro5.13", url), GitHubReleaseUrl.parse(url))
+        }
+    }
+
+    @Test
+    fun rejectsForeignReleasesAndMalformedTags() {
+        val prefix = "https://github.com/mikumifa/HyperEars/releases/tag/"
+        val valid = prefix + "v4.1.0+pro5.13"
+        for (invalid in listOf(
+            valid.replace("mikumifa", "silverpoetry"), valid.replace("https", "http"),
+            valid.replace("github.com", "example.com"), valid.replace("github.com", "user@github.com"),
+            valid.replace("github.com", "github.com:1234"), "$valid?other", "$valid#tag", "$valid%2Fother",
+        )) assertEquals(invalid, null, GitHubReleaseUrl.parse(invalid))
+        for (tag in listOf(
+            "v5.0.0", "v4.1.0+sony.8", "v4.1.0+pro5.", "v4.1.0+pro5.1-rc",
+            "v4.1.0+pro5.999999999999999999999", "v4.1.0+pro5.1/extra", "latest",
+        )) assertEquals(tag, null, GitHubReleaseUrl.parse(prefix + tag))
     }
 }

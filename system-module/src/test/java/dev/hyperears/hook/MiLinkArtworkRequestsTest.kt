@@ -42,4 +42,16 @@ class MiLinkArtworkRequestsTest {
         requests.clear()
         assertFalse(requests.finish(row, second))
     }
+
+    @Test
+    fun disconnectReleasesOnlyTicketsForTheDepartingAddress() {
+        val other = Any()
+        val old = requireNotNull(requests.begin(row, "a", clip))
+        val stillActive = requireNotNull(requests.begin(other, "b", clip))
+        requests.disconnect("a")
+        val next = requireNotNull(requests.begin(row, "a", clip))
+        assertFalse(requests.finish(row, old))
+        assertTrue(requests.finish(other, stillActive))
+        assertTrue(requests.finish(row, next))
+    }
 }

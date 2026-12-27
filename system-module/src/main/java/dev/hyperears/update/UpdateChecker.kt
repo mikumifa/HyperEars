@@ -115,12 +115,12 @@ class UpdateCheckPreferences(context: Context) {
 }
 
 class GitHubReleaseChecker(
-    private val endpoint: URL = URL(LATEST_RELEASE_URL),
+    private val endpoint: URL = URL(GitHubReleaseUrl.LATEST),
 ) {
     suspend fun check(currentVersion: String): UpdateCheckResult = withContext(Dispatchers.IO) {
         runCatching {
             val release = fetchLatestRelease()
-            if (VersionOrder.compare(release.version, currentVersion) > 0) {
+            if (PersonalVersion.compare(release.version, currentVersion) > 0) {
                 UpdateCheckResult.Available(release)
             } else {
                 UpdateCheckResult.UpToDate
@@ -152,8 +152,6 @@ class GitHubReleaseChecker(
     }
 
     private companion object {
-        const val LATEST_RELEASE_URL =
-            "https://github.com/silverpoetry/HyperEars/releases/latest"
         const val NETWORK_TIMEOUT_MILLIS = 10_000
         val REDIRECT_STATUS_CODES = setOf(
             HttpURLConnection.HTTP_MOVED_PERM,
@@ -166,11 +164,16 @@ class GitHubReleaseChecker(
 }
 
 internal object GitHubReleaseUrl {
-    private const val RELEASE_PATH_PREFIX = "/silverpoetry/HyperEars/releases/tag/"
+    const val REPOSITORY = "mikumifa/HyperEars"
+    const val PROJECT = "https://github.com/$REPOSITORY"
+    const val LATEST = "$PROJECT/releases/latest"
+    private const val RELEASE_PATH_PREFIX = "/$REPOSITORY/releases/tag/"
 
     fun parse(value: String): ReleaseInfo? = runCatching {
         val uri = URI(value)
-        if (uri.scheme != "https" || !uri.host.equals("github.com", ignoreCase = true)) {
+        if (uri.scheme != "https" || !uri.rawAuthority.equals("github.com", ignoreCase = true) ||
+            uri.rawQuery != null || uri.rawFragment != null || !uri.rawPath.startsWith(RELEASE_PATH_PREFIX)
+        ) {
             return null
         }
         val version = uri.path
@@ -179,9 +182,26 @@ internal object GitHubReleaseUrl {
             ?.takeIf { '/' !in it }
             ?.removePrefix("v")
             ?: return null
-        if (!VersionOrder.isValid(version)) return null
+        if (!PersonalVersion.isValid(version)) return null
         ReleaseInfo(version = version, pageUrl = uri.toString())
     }.getOrNull()
+}
+
+/** Only this fork uses the numeric pro5 build suffix as a release sequence. */
+internal object PersonalVersion {
+    private val format = Regex("""[0-9]+\.[0-9]+\.[0-9]+\+pro5\.([0-9]+)""")
+
+    private fun revision(value: String): Long? =
+        format.matchEntire(value)?.groupValues?.get(1)?.toLongOrNull()
+
+    fun isValid(value: String): Boolean = revision(value) != null && VersionOrder.isValid(value)
+
+    fun compare(first: String, second: String): Int {
+        val left = requireNotNull(revision(first))
+        val right = requireNotNull(revision(second))
+        val base = VersionOrder.compare(first, second)
+        return if (base == 0) left.compareTo(right) else base
+    }
 }
 
 /** Small SemVer-compatible comparator for release tags; build metadata is intentionally ignored. */

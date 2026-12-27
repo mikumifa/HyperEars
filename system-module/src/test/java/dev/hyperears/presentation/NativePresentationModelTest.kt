@@ -34,6 +34,11 @@ class NativePresentationModelTest {
         assertEquals(0, p.left.percent)
         assertNull(p.right.percent)
         assertEquals(77, p.chargingCase.percent)
+        val popup = PopupArtwork.from(p)
+        assertEquals(p.artwork.headset, popup.headset.id)
+        assertEquals(p.artwork.chargingCase, popup.chargingCase.id)
+        assertEquals(HeadsetArtwork.EARBUDS.headset, popup.headset.fallback)
+        assertEquals(HeadsetArtwork.EARBUDS.chargingCase, popup.chargingCase.fallback)
         assertEquals(base, p.artwork.headset.value)
         assertEquals("${base}_case", p.artwork.chargingCase?.value)
         for (image in listOf(base, "${base}_case", "${base}_left", "${base}_right")) {

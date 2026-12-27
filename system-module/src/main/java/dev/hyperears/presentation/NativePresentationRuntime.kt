@@ -97,6 +97,7 @@ internal class NativePresentationRuntime(
                         BluetoothDevice.ACTION_ACL_DISCONNECTED -> {
                             val device = intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE, BluetoothDevice::class.java)
                             if (device?.address?.let(records::get)?.active == true) {
+                                if (uiProcess) NativePopupArtwork.disconnect(device.address)
                                 windowBridge?.closeAll("Bluetooth disconnected")
                             }
                         }
@@ -124,6 +125,7 @@ internal class NativePresentationRuntime(
                 }
             }
             if (updated.modulePaused || old.headsetConnectionPresentation != updated.headsetConnectionPresentation) {
+                if (uiProcess) NativePopupArtwork.clear()
                 windowBridge?.closeAll("settings changed")
             }
             if (updated.modulePaused || !updated.headsetDetailNotification) details?.clear()
@@ -319,7 +321,8 @@ internal class NativePresentationRuntime(
         val accepted = registry.accept(state, token) ?: return
         val address = accepted.address ?: return
         val record = Record(accepted, token, metadata, nextProducer)
-        records[address] = record
+        val previous = records.put(address, record)
+        if (uiProcess) preparePopupArtwork(address, previous, record)
         windowBridge?.update(accepted, token, metadata, nextProducer)
         if (!record.active) {
             gateDecisions.remove(address)
@@ -331,7 +334,25 @@ internal class NativePresentationRuntime(
         render(record, allowTransient = true)
     }
 
+    private fun preparePopupArtwork(address: String, previous: Record?, record: Record) {
+        val mode = settings.headsetConnectionPresentation
+        if (!record.active || settings.modulePaused || record.metadata.admission != NativeAdmission.HYPEREARS ||
+            mode == HeadsetConnectionPresentation.OFF || mode == HeadsetConnectionPresentation.SYSTEM_HINT
+        ) {
+            NativePopupArtwork.disconnect(address)
+            return
+        }
+        if (previous?.active == true && previous.session == record.session &&
+            previous.metadata.admission == NativeAdmission.HYPEREARS &&
+            previous.state.adapter?.artwork == record.state.adapter?.artwork &&
+            previous.state.adapter?.formFactor == record.state.adapter?.formFactor
+        ) return
+        NativePopupArtwork.disconnect(address)
+        NativeHeadsetProjection.from(record.state)?.let { NativePopupArtwork.prepare(context, it) }
+    }
+
     private fun clear(reason: String) {
+        if (uiProcess) NativePopupArtwork.clear()
         windowBridge?.closeAll(reason)
         details?.clear()
         records.clear()

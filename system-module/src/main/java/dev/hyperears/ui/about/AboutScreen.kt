@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Dp
 import dev.hyperears.BuildConfig
 import dev.hyperears.ui.components.HyperEarsPage
+import dev.hyperears.update.GitHubReleaseUrl
 import dev.hyperears.update.ReleaseInfo
 import dev.hyperears.update.UpdateCheckResult
 import dev.hyperears.update.UpdateCheckUiState
@@ -542,29 +543,39 @@ internal val supportBrands = listOf(
 
 internal val projectLinks = listOf(
     ProjectLink(
-        title = "源代码",
+        title = "个人版源代码",
+        detail = GitHubReleaseUrl.REPOSITORY,
+        url = GitHubReleaseUrl.PROJECT,
+    ),
+    ProjectLink(
+        title = "个人版发布记录",
+        detail = "查看版本变化和安装包",
+        url = "${GitHubReleaseUrl.PROJECT}/releases",
+    ),
+    ProjectLink(
+        title = "原始项目",
         detail = "github.com/silverpoetry/HyperEars",
         url = "https://github.com/silverpoetry/HyperEars",
     ),
     ProjectLink(
-        title = "问题反馈",
-        detail = "提交兼容性问题或功能建议",
+        title = "上游问题反馈",
+        detail = "仅反馈原始项目中的问题",
         url = "https://github.com/silverpoetry/HyperEars/issues/new/choose",
     ),
     ProjectLink(
         title = "开源许可",
         detail = "GNU GPL-3.0-only",
-        url = "https://github.com/silverpoetry/HyperEars/blob/main/LICENSE",
+        url = "${GitHubReleaseUrl.PROJECT}/blob/main/LICENSE",
     ),
     ProjectLink(
         title = "第三方声明",
         detail = "协议来源与第三方许可",
-        url = "https://github.com/silverpoetry/HyperEars/blob/main/THIRD_PARTY_NOTICES.md",
+        url = "${GitHubReleaseUrl.PROJECT}/blob/main/THIRD_PARTY_NOTICES.md",
     ),
     ProjectLink(
         title = "隐私说明",
         detail = "本地数据处理与权限边界",
-        url = "https://github.com/silverpoetry/HyperEars/blob/main/PRIVACY.md",
+        url = "${GitHubReleaseUrl.PROJECT}/blob/main/PRIVACY.md",
     ),
 )
 
@@ -573,7 +584,7 @@ internal fun UpdateCheckUiState.detailText(): String = when {
     result is UpdateCheckResult.Available -> "发现新版本 ${result.release.version}"
     result == UpdateCheckResult.UpToDate -> "当前已是最新版本"
     result is UpdateCheckResult.Failed -> result.message
-    else -> "从 GitHub Releases 获取最新版本"
+    else -> "从个人版 GitHub 仓库检查更新"
 }
 
 internal fun UpdateCheckUiState.openOrCheck(

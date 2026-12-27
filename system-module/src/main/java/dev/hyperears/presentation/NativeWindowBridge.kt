@@ -20,7 +20,6 @@ import dev.hyperears.bridge.NativePresentationContract
 import dev.hyperears.hook.HookContext
 import dev.hyperears.hook.ModuleLog
 import dev.hyperears.hook.maskBluetoothAddress
-import dev.hyperears.integration.HeadsetArtwork
 import dev.hyperears.integration.EarbudState
 import java.lang.reflect.Method
 import java.lang.reflect.Proxy
@@ -39,7 +38,7 @@ internal abstract class NativeWindowBridge(
     private val activities = IdentityHashMap<Any, Binding>()
     private val creating = ThreadLocal<Binding?>()
     private val consumedTickets = mutableSetOf<String>()
-    private val artwork = NativeArtworkLoader(context)
+    private val artwork by lazy { NativePopupArtwork.images(context) }
     protected lateinit var controllerType: Class<*>
     protected lateinit var callbackType: Class<*>
     private lateinit var serviceType: Class<*>
@@ -342,14 +341,14 @@ internal abstract class NativeWindowBridge(
     }
 
     protected fun updateArtwork(binding: Binding) {
-        val p = projection(binding)
-        val defaults = HeadsetArtwork.defaultFor(p.form)
+        // Initialization consumes these fields synchronously. A cold preview may precede prefetch.
+        val sources = PopupArtwork.from(projection(binding))
+        val headset = requireNotNull(artwork.bitmap(sources.headset))
+        val chargingCase = requireNotNull(artwork.bitmap(sources.chargingCase))
         @Suppress("UNCHECKED_CAST")
         val icons = NativeMembers.get(binding.controller, "mHeadsetIconDrawable") as Array<Drawable?>
-        icons.indices.forEach { icons[it] = artwork.load(p.artwork.headset, defaults.headset) }
-        NativeMembers.set(binding.controller, "mHeadsetBoxIconDrawable",
-            artwork.load(p.artwork.chargingCase ?: HeadsetArtwork.EARBUDS.chargingCase!!,
-                HeadsetArtwork.EARBUDS.chargingCase!!))
+        icons.indices.forEach { icons[it] = artwork.drawable(headset) }
+        NativeMembers.set(binding.controller, "mHeadsetBoxIconDrawable", artwork.drawable(chargingCase))
     }
 
     protected fun charging(p: NativeHeadsetProjection): Int =

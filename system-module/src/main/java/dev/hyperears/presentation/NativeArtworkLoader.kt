@@ -30,36 +30,39 @@ internal class NativeArtworkLoader(context: Context, private val maxEdge: Int = 
     fun resourceId(id: HeadsetArtworkId): Int =
         drawableId("${id.value}_framed").takeIf { it != 0 } ?: drawableId(id.value)
 
-    // Cache hits never wait on a worker decoding a different model.
-    fun cached(id: HeadsetArtworkId): Drawable? = cache[id.value]?.toDrawable(resources)?.apply {
-        isFilterBitmap = true
-    }
+    fun cached(id: HeadsetArtworkId): Bitmap? = cache[id.value]
 
-    fun load(id: HeadsetArtworkId, fallback: HeadsetArtworkId): Drawable {
-        val bitmap = cache[id.value] ?: synchronized(this) {
-            cache[id.value] ?: run {
-                fun decode(name: HeadsetArtworkId): Bitmap? {
-                    val framed = drawableId("${name.value}_framed")
-                    if (framed != 0) {
-                        runCatching { resources.getDrawable(framed, null).toBitmap(512, 512) }
-                            .getOrNull()?.let { return it }
-                    }
-                    val resource = drawableId(name.value)
-                    if (resource == 0) return null
-                    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                    BitmapFactory.decodeResource(resources, resource, bounds)
-                    if (bounds.outWidth !in 1..4096 || bounds.outHeight !in 1..4096) return null
-                    var sample = 1
-                    while (maxOf(bounds.outWidth, bounds.outHeight) / sample > maxEdge) sample *= 2
-                    return BitmapFactory.decodeResource(resources, resource, BitmapFactory.Options().apply {
-                        inSampleSize = sample
-                        inScaled = false
-                    })
-                }
-                requireNotNull(decode(id) ?: decode(fallback)).also { cache.put(id.value, it) }
+    // Each host owns its cache. Callers share pixels but never mutable drawable bounds or state.
+    fun drawable(bitmap: Bitmap): Drawable = bitmap.toDrawable(resources).apply { isFilterBitmap = true }
+
+    fun bitmap(source: ArtworkSource): Bitmap? = resolve(source)?.value
+
+    fun resolve(source: ArtworkSource): DecodedArtwork<Bitmap>? = source.resolve { id ->
+        cached(id) ?: synchronized(this) {
+            cached(id) ?: try {
+                decode(id)?.also { cache.put(id.value, it) }
+            } catch (_: android.content.res.Resources.NotFoundException) {
+                null
             }
         }
-        // A fresh drawable per native view prevents shared bounds/state between windows.
-        return bitmap.toDrawable(resources).apply { isFilterBitmap = true }
+    }
+
+    private fun decode(name: HeadsetArtworkId): Bitmap? {
+        val framed = drawableId("${name.value}_framed")
+        if (framed != 0) {
+            runCatching { resources.getDrawable(framed, null).toBitmap(512, 512) }
+                .getOrNull()?.let { return it }
+        }
+        val resource = drawableId(name.value)
+        if (resource == 0) return null
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeResource(resources, resource, bounds)
+        if (bounds.outWidth !in 1..4096 || bounds.outHeight !in 1..4096) return null
+        var sample = 1
+        while (maxOf(bounds.outWidth, bounds.outHeight) / sample > maxEdge) sample *= 2
+        return BitmapFactory.decodeResource(resources, resource, BitmapFactory.Options().apply {
+            inSampleSize = sample
+            inScaled = false
+        })
     }
 }

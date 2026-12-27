@@ -36,7 +36,8 @@ internal class MiLinkHeadsetDetailExtension(
     }
 
     private class ArtworkBinding(
-        val id: HeadsetArtworkId,
+        val requested: HeadsetArtworkId,
+        val displayed: HeadsetArtworkId,
         view: ImageView,
         private val installed: Drawable,
     ) : View.OnLayoutChangeListener {
@@ -230,9 +231,13 @@ internal class MiLinkHeadsetDetailExtension(
         val id = state?.modelArtwork()
         val current = target.artwork
         if (current != null) {
-            if (current.id == id && current.image.get() === root.findMiLinkView("device_item")) return
-            current.restore()
-            target.artwork = null
+            if (current.requested == id && current.image.get() === root.findMiLinkView("device_item")) {
+                // Keep the temporary overlay visible while a later state update retries the model.
+                if (current.displayed == id) return
+            } else {
+                current.restore()
+                target.artwork = null
+            }
         }
         if (id == null) {
             MiLinkArtwork.cancel(root)
@@ -242,13 +247,16 @@ internal class MiLinkHeadsetDetailExtension(
             val address = target.address
             val owner = WeakReference(target)
             val fallback = HeadsetArtwork.defaultFor(requireNotNull(state.adapter).formFactor).headset
-            MiLinkArtwork.bind(root, address, id, fallback) { view, drawable ->
+            MiLinkArtwork.bind(root, address, id, fallback) { view, drawable, displayed ->
                 val active = owner.get() ?: return@bind
                 if (!view.isAttachedToWindow || active.address != address ||
                     environment.stateProvider(address).modelArtwork() != id
                 ) return@bind
                 val image = view.findMiLinkView("device_item") as? ImageView ?: return@bind
-                active.artwork = ArtworkBinding(id, image, drawable)
+                val previous = active.artwork
+                if (previous?.displayed == displayed && previous.image.get() === image) return@bind
+                previous?.restore()
+                active.artwork = ArtworkBinding(id, displayed, image, drawable)
             }
         }.onFailure { ModuleLog.debug("MiLinkUi", "optional headset artwork unavailable") }
     }

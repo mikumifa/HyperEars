@@ -180,7 +180,7 @@ internal class MiLinkServiceHook : HookContext() {
                         shortcut.bind(row, icon, state)
                         val artwork = state.modelArtwork() ?: return@hookAfter
                         val fallback = HeadsetArtwork.defaultFor(requireNotNull(state.adapter).formFactor)
-                        MiLinkArtwork.bind(row, address, artwork, fallback.headset) { current, drawable ->
+                        MiLinkArtwork.bind(row, address, artwork, fallback.headset) { current, drawable, _ ->
                             if (current.tag == tag && stateForAddress(address).modelArtwork() == artwork) {
                                 (current.findMiLinkView("ivItem") as? ImageView)?.setImageDrawable(drawable)
                             }
@@ -667,6 +667,7 @@ internal class MiLinkServiceHook : HookContext() {
                 when (decision.owner) {
                     MiLinkDeviceOwnershipRegistry.Owner.SYSTEM -> {
                         knownAddresses.remove(normalizeAddress(address))
+                        MiLinkArtwork.disconnect(address)
                         headsetDetailExtension?.unbind(address)
                         if (decision.systemOwnershipNewlyClaimed) {
                             publishSystemOwnershipClaim(address)
@@ -888,10 +889,12 @@ internal class MiLinkServiceHook : HookContext() {
         state.address?.let {
             val normalized = normalizeAddress(it)
             val systemOwned = deviceOwnership.isSystemOwned(it)
+            val artworkChanged = previous.modelArtwork() != state.modelArtwork()
+            if (systemOwned || !state.sessionActive || artworkChanged) MiLinkArtwork.disconnect(it)
             if (systemOwned || !state.sessionActive) foldedCard.forget(it)
             nearbyBattery?.refresh(it, if (systemOwned) EarbudState() else state)
             if (state.sessionActive && !systemOwned) {
-                if (nearbyBattery != null && previous.modelArtwork() != state.modelArtwork()) {
+                if (nearbyBattery != null && artworkChanged) {
                     context?.let { host -> MiLinkArtwork.prepare(host, state) }
                 }
                 knownAddresses += normalized
@@ -927,6 +930,7 @@ internal class MiLinkServiceHook : HookContext() {
         val normalized = normalizeAddress(address)
         knownAddresses.remove(normalized)
         receipts.remove(normalized)
+        MiLinkArtwork.disconnect(address)
         headsetDetailExtension?.unbind(address)
         foldedCard.forget(address)
         nearbyBattery?.refresh(address, EarbudState())
