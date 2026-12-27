@@ -199,6 +199,23 @@ class NativePresentationModelTest {
     }
 
     @Test
+    fun waitingForHuaweiTelemetryDoesNotConsumeAnotherDevicesHint() {
+        val gate = ConnectionPresentationGate()
+        val clip = NativePresentationMetadata(HeadsetConnection("clip", 100), NativeAdmission.HYPEREARS)
+        val buds = clip.copy(connection = HeadsetConnection("buds", 150))
+        val model = requireNotNull(EarbudAdapterRegistry.resolve(
+            EarbudIdentity(deviceName = "FreeClip 2", standardHeadset = true),
+        )).snapshot().copy(batterySource = BatterySource.SYSTEM_AGGREGATE)
+        assertFalse(gate.tryPresent(clip, 200) { model.componentBatteryGraceMs(100) == 0L })
+        assertTrue(gate.tryPresent(buds, 250) { NativeFlowState().busyReason(false) == null })
+        assertFalse(gate.tryPresent(clip, 300) { NativeFlowState().busyReason(false, ownWindow = true) == null })
+        val reported = model.copy(batterySource = BatterySource.PRIVATE_PROTOCOL)
+        assertTrue(gate.tryPresent(clip, 350) { reported.componentBatteryGraceMs(250) == 0L })
+        assertFalse(gate.tryPresent(clip, 4_100) { fail("Stale grace timer"); true })
+        assertFalse(gate.tryPresent(buds, 4_200) { fail("Duplicate hint"); true })
+    }
+
+    @Test
     fun blockedPresentationCanSubmitOnALaterEventWithoutDuplicateOrLateDisplay() {
         val gate = ConnectionPresentationGate()
         val admitted = NativePresentationMetadata(HeadsetConnection("physical", 100), NativeAdmission.HYPEREARS)

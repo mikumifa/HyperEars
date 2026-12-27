@@ -61,10 +61,6 @@ internal object EarbudSessionService {
     fun unregisterDevice(device: BluetoothDevice?): Boolean =
         runtime?.connectionManager?.unregisterDevice(device) == true
 
-    fun disconnectAllDevices() {
-        runtime?.connectionManager?.unregisterDevice(null)
-    }
-
     fun onDestroy() {
         val oldRuntime = synchronized(lock) {
             runtime.also { runtime = null }
@@ -82,7 +78,8 @@ internal object EarbudSessionService {
             return SettingsArtwork.query(context, pid, uid, state, key)
         }
 
-        private val settingsSubscription = ModuleSettingsRuntime.observe(::applySettings)
+        private val settingsSubscription: Closeable
+        private val presenceQueries = PresenceQueries()
         private val controlAppPresence = ControlAppPresenceRegistry(
             context = context,
             onChanged = connectionManager::updateControlAppPresence,
@@ -237,14 +234,14 @@ internal object EarbudSessionService {
                 filter,
                 Context.RECEIVER_EXPORTED,
             )
-            controlAppPresence.requestAnnouncements()
+            settingsSubscription = ModuleSettingsRuntime.observe(::applySettings)
             ModuleLog.debug(COMPONENT, "control receiver registered")
         }
 
         override fun close() {
+            settingsSubscription.close()
             connectionManager.close()
             controlAppPresence.close()
-            settingsSubscription.close()
             runCatching { context.unregisterReceiver(receiver) }
                 .onFailure {
                     ModuleLog.debug(COMPONENT, "control receiver already unregistered")
@@ -252,6 +249,7 @@ internal object EarbudSessionService {
         }
 
         private fun applySettings(settings: ModuleSettings) {
+            if (presenceQueries.onSettings(settings)) controlAppPresence.requestAnnouncements()
             connectionManager.setModulePaused(settings.modulePaused)
             connectionManager.updateExternalControlEnabled(settings.yieldToVendorControlApp)
             connectionManager.updateAdapterSelection(settings.disabledAdapterIds, settings.forcedAdapterIds)
