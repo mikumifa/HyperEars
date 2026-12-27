@@ -8,6 +8,7 @@ class AdapterSelectionParityTest {
     @Test
     fun personalModelsReuseDefinitionsButNeverShareSessionState() {
         for ((name, id) in listOf(
+            "HUAWEI FreeLace Pro 2" to "huawei-freelace-pro-2",
             "HUAWEI FreeClip 2" to "huawei-freeclip-2",
             "HUAWEI FreeBuds Pro 5" to "huawei-freebuds-pro-5",
             "INZONE H9 II" to "sony-wh-g910n",

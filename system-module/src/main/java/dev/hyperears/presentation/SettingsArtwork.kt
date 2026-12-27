@@ -25,10 +25,10 @@ internal object SettingsArtwork {
         val stem: String,
         val artwork: String,
         @DrawableRes val pair: Int,
-        @DrawableRes val left: Int,
-        @DrawableRes val right: Int,
-        @DrawableRes val box: Int,
-        val earSide: Int,
+        @DrawableRes val left: Int = 0,
+        @DrawableRes val right: Int = 0,
+        @DrawableRes val box: Int = 0,
+        val earSide: Int = 0,
     ) {
         CLIP(
             "freeclip2", "headset_huawei_freeclip_2",
@@ -39,7 +39,8 @@ internal object SettingsArtwork {
             "freebudspro5", "headset_huawei_freebuds_pro_5",
             R.drawable.headset_huawei_freebuds_pro_5, R.drawable.headset_huawei_freebuds_pro_5_left,
             R.drawable.headset_huawei_freebuds_pro_5_right, R.drawable.headset_huawei_freebuds_pro_5_closed, 560,
-        );
+        ),
+        LACE("freelacepro2", "headset_huawei_freelace_pro_2", R.drawable.headset_huawei_freelace_pro_2);
 
         val mainFile = "$stem.png"
         val leftFile = "$stem-left.png"
@@ -64,6 +65,7 @@ internal object SettingsArtwork {
     fun prepare(context: Context) {
         for (model in Model.entries) {
             publish(context, model.mainFile, model.pair)
+            if (model == Model.LACE) continue
             publish(context, model.leftFile, model.left, model.earSide)
             publish(context, model.rightFile, model.right, model.earSide)
             publish(context, model.caseFile, model.box)
@@ -122,6 +124,8 @@ internal object SettingsArtwork {
         val model = when (adapter.presentationId) {
             HuaweiMiLinkPresentationIds.FREECLIP_2 -> Model.CLIP
             HuaweiMiLinkPresentationIds.FREEBUDS_PRO_5 -> Model.PRO
+            HuaweiMiLinkPresentationIds.FREELACE_PRO_2 ->
+                Model.LACE.takeIf { HuaweiMiLinkPresentationIds.hasConfirmedCard(adapter) } ?: return null
             else -> return null
         }
         return model.takeIf { adapter.artwork.headset.value == it.artwork }
@@ -130,15 +134,17 @@ internal object SettingsArtwork {
     fun value(state: EarbudState, key: Int): String? = modelFor(state)?.value(state, key)
 
     /** Only current protocol fields, never retained case charge or duplicated platform percentages. */
-    data class Levels(val left: Int?, val right: Int?, val case: Int?) {
-        val summary: Int? get() = listOfNotNull(left, right).minOrNull()
+    data class Levels(val left: Int?, val right: Int?, val case: Int?, val whole: Int? = null) {
+        val summary: Int? get() = whole ?: listOfNotNull(left, right).minOrNull()
     }
 
     fun levels(state: EarbudState): Levels? {
-        if (modelFor(state) == null || !state.connected || state.lifecycle.externalControlApp != null ||
+        val model = modelFor(state) ?: return null
+        if (!state.connected || state.lifecycle.externalControlApp != null ||
             state.adapter?.batterySource != BatterySource.PRIVATE_PROTOCOL
         ) return null
         val battery = state.battery
+        if (model == Model.LACE) return battery.overall.percent?.let { Levels(null, null, null, it) }
         if (battery.displayAggregate || (!battery.left.available && !battery.right.available)) return null
         return Levels(battery.left.percent, battery.right.percent, battery.case.percent)
     }
@@ -147,6 +153,7 @@ internal object SettingsArtwork {
         // The generic type also provides a single-image fallback if the split icons are unavailable.
         if (key == MAIN_ICON) return BASE + mainFile
         if (key == DEVICE_TYPE) return "Default"
+        if (this == Model.LACE) return null
         val levels = levels(state) ?: return null
         return when (key) {
             UNTETHERED -> "true"

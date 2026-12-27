@@ -20,54 +20,62 @@ import dev.hyperears.bridge.ModuleRuntimeGate
 import dev.hyperears.integration.ControlOwnership
 import dev.hyperears.integration.EarbudState
 import dev.hyperears.integration.FreeBudsPro5AncState
-import dev.hyperears.integration.FreeBudsPro5Level
+import dev.hyperears.integration.FreeLacePro2AncState
+import dev.hyperears.integration.HuaweiAncDepth
+import dev.hyperears.integration.MiLinkCardPresentationId
+import dev.hyperears.integration.SetFreeLacePro2Level
 import dev.hyperears.integration.HuaweiMiLinkPresentationIds
 import dev.hyperears.integration.NoiseMode
 import dev.hyperears.integration.SetFreeBudsPro5Level
 import kotlin.math.roundToInt
 
-internal fun EarbudState.pro5LevelFor(address: String): FreeBudsPro5Level? {
+internal fun EarbudState.huaweiLevelFor(address: String, presentation: MiLinkCardPresentationId): HuaweiAncDepth? {
     val model = adapter ?: return null
     if (!connected || !handshakeAccepted || !privateChannelConnected ||
         lifecycle.controlOwnership != ControlOwnership.MODULE || !this.address.equals(address, true) ||
-        model.presentationId != HuaweiMiLinkPresentationIds.FREEBUDS_PRO_5 ||
+        model.presentationId != presentation ||
         !HuaweiMiLinkPresentationIds.hasConfirmedCard(model) ||
         !model.capabilities.noiseControl || NoiseMode.ANC !in model.supportedNoiseModes ||
         noiseMode != NoiseMode.ANC
     ) return null
-    return features.get<FreeBudsPro5AncState>()?.level
+    return when (presentation) {
+        HuaweiMiLinkPresentationIds.FREEBUDS_PRO_5 -> features.get<FreeBudsPro5AncState>()?.level
+        HuaweiMiLinkPresentationIds.FREELACE_PRO_2 -> features.get<FreeLacePro2AncState>()?.level
+        else -> null
+    }
 }
 
-internal val FreeBudsPro5Level.label: String
-    get() = when (this) {
-        FreeBudsPro5Level.SMART -> "智慧双擎"
-        FreeBudsPro5Level.LIGHT -> "轻度"
-        FreeBudsPro5Level.BALANCED -> "均衡"
-        FreeBudsPro5Level.DEEP -> "深度"
+internal fun HuaweiAncDepth.label(presentation: MiLinkCardPresentationId): String =
+    when (this) {
+        HuaweiAncDepth.SMART -> if (presentation == HuaweiMiLinkPresentationIds.FREELACE_PRO_2) "智慧动态" else "智慧双擎"
+        HuaweiAncDepth.LIGHT -> "轻度"
+        HuaweiAncDepth.BALANCED -> "均衡"
+        HuaweiAncDepth.DEEP -> "深度"
     }
 
 /** Same-level reports (including the host's second render) must not restart an animation. */
 internal enum class LevelChange { NONE, SHOW, UPDATE, HIDE }
 
-internal fun levelChange(previous: FreeBudsPro5Level?, next: FreeBudsPro5Level?) = when {
+internal fun levelChange(previous: HuaweiAncDepth?, next: HuaweiAncDepth?) = when {
     previous == next -> LevelChange.NONE
     next == null -> LevelChange.HIDE
     previous == null -> LevelChange.SHOW
     else -> LevelChange.UPDATE
 }
 
-internal class FreeBudsPro5LevelRow private constructor(
+internal class HuaweiAncLevelRow private constructor(
     private val title: TextView,
     private val parent: LinearLayout,
     private val address: String,
     private val env: MiLinkCardEnvironment,
+    private val presentation: MiLinkCardPresentationId,
 ) {
     private val original = title.layoutParams
     private val frame = FrameLayout(title.context)
     private val dark = Color.luminance(title.currentTextColor) > 0.5f
     private val accent = if (dark) 0xFFABCEFF.toInt() else 0xFF135FCC.toInt()
     private var bound = true
-    private var shown: FreeBudsPro5Level? = null
+    private var shown: HuaweiAncDepth? = null
     private var popup: PopupWindow? = null
     private val trigger = TextView(title.context).apply {
         gravity = Gravity.END or Gravity.CENTER_VERTICAL
@@ -112,9 +120,9 @@ internal class FreeBudsPro5LevelRow private constructor(
         ))
     }
 
-    private fun liveLevel(): FreeBudsPro5Level? {
+    private fun liveLevel(): HuaweiAncDepth? {
         if (!bound || ModuleRuntimeGate.paused || !trigger.isAttachedToWindow || !trigger.isShown) return null
-        return env.stateProvider(address).pro5LevelFor(address)
+        return env.stateProvider(address).huaweiLevelFor(address, presentation)
     }
 
     private fun openMenu() {
@@ -128,7 +136,7 @@ internal class FreeBudsPro5LevelRow private constructor(
         val window = PopupWindow(context).apply {
             contentView = menu
             width = dp(166)
-            height = dp(12 + 46 * FreeBudsPro5Level.entries.size)
+            height = dp(12 + 46 * HuaweiAncDepth.entries.size)
             isFocusable = true
             isOutsideTouchable = true
             elevation = dp(10).toFloat()
@@ -140,19 +148,24 @@ internal class FreeBudsPro5LevelRow private constructor(
             enterTransition = Fade(Fade.IN).setDuration(FADE_MS)
             exitTransition = Fade(Fade.OUT).setDuration(FADE_MS)
         }
-        for (choice in FreeBudsPro5Level.entries) {
+        for (choice in HuaweiAncDepth.entries) {
             val option = TextView(context).apply {
                 gravity = Gravity.CENTER_VERTICAL
                 typeface = title.typeface
                 textSize = 15f
                 setPaddingRelative(dp(14), 0, dp(14), 0)
-                contentDescription = choice.label + "降噪"
+                contentDescription = choice.label(presentation) + "降噪"
                 setOnClickListener {
                     if (popup !== window) return@setOnClickListener
                     val confirmed = liveLevel()
                     window.dismiss()
                     if (confirmed != null && confirmed != choice) {
-                        env.controlSender(address, SetFreeBudsPro5Level(choice))
+                        val request = when (presentation) {
+                            HuaweiMiLinkPresentationIds.FREELACE_PRO_2 -> SetFreeLacePro2Level(choice)
+                            HuaweiMiLinkPresentationIds.FREEBUDS_PRO_5 -> SetFreeBudsPro5Level(choice)
+                            else -> return@setOnClickListener
+                        }
+                        env.controlSender(address, request)
                     }
                 }
             }
@@ -177,12 +190,12 @@ internal class FreeBudsPro5LevelRow private constructor(
         }
     }
 
-    private fun highlight(menu: LinearLayout, current: FreeBudsPro5Level) {
-        FreeBudsPro5Level.entries.forEachIndexed { index, level ->
+    private fun highlight(menu: LinearLayout, current: HuaweiAncDepth) {
+        HuaweiAncDepth.entries.forEachIndexed { index, level ->
             val item = menu.getChildAt(index) as TextView
             val selected = level == current
             item.isSelected = selected
-            item.text = level.label
+            item.text = level.label(presentation)
             val check = if (selected) symbol(18) {
                 moveTo(3f, 8f)
                 lineTo(6f, 11f)
@@ -210,21 +223,21 @@ internal class FreeBudsPro5LevelRow private constructor(
             paint.isAntiAlias = true
         }
 
-    private fun setLabel(level: FreeBudsPro5Level) {
+    private fun setLabel(level: HuaweiAncDepth) {
         val down = popup == null
         val chevron = symbol(14) {
             moveTo(3f, if (down) 6f else 10f)
             lineTo(8f, if (down) 11f else 5f)
             lineTo(13f, if (down) 6f else 10f)
         }
-        trigger.text = level.label
+        trigger.text = level.label(presentation)
         trigger.setCompoundDrawablesRelativeWithIntrinsicBounds(null, null, chevron, null)
-        trigger.contentDescription = "降噪档位，" + level.label
+        trigger.contentDescription = "降噪档位，" + level.label(presentation)
     }
 
     fun render(state: EarbudState) {
         if (!bound) return
-        val current = if (ModuleRuntimeGate.paused) null else state.pro5LevelFor(address)
+        val current = if (ModuleRuntimeGate.paused) null else state.huaweiLevelFor(address, presentation)
         val change = levelChange(shown, current)
         if (change == LevelChange.NONE) return
         shown = current
@@ -265,13 +278,18 @@ internal class FreeBudsPro5LevelRow private constructor(
     companion object {
         private const val FADE_MS = 140L
 
-        fun attach(root: View, address: String, env: MiLinkCardEnvironment): FreeBudsPro5LevelRow? {
+        fun attach(
+            root: View, address: String, env: MiLinkCardEnvironment, presentation: MiLinkCardPresentationId,
+        ): HuaweiAncLevelRow? {
+            if (presentation != HuaweiMiLinkPresentationIds.FREEBUDS_PRO_5 &&
+                presentation != HuaweiMiLinkPresentationIds.FREELACE_PRO_2
+            ) return null
             val title = root.findMiLinkView("anc_card_text") as? TextView ?: return null
             val parent = title.parent as? LinearLayout ?: return null
             if (parent.orientation != LinearLayout.VERTICAL || title.layoutParams !is LinearLayout.LayoutParams ||
                 root.findMiLinkView("anc_select_card")?.parent !== parent
             ) return null
-            return FreeBudsPro5LevelRow(title, parent, address, env).also { it.install() }
+            return HuaweiAncLevelRow(title, parent, address, env, presentation).also { it.install() }
         }
     }
 }

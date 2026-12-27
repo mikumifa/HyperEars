@@ -9,11 +9,15 @@
 | --- | --- | --- |
 | `TWS` | `headset_generic_earbuds` | `headset_generic_case` |
 | `HEADPHONES` | `headset_generic_headphones` | 无 |
+| `NECKBAND` | `headset_generic_headphones` | 无 |
 
 `EarbudAdapter.artwork` 按 `formFactor` 返回默认值，具体型号可以继承家族声明，也可以单独覆盖。
 本分支的 INZONE H9 II 和 WH-1000XM6 使用[专用产品图](../THIRD_PARTY_NOTICES.md#sony-product-images)，
 华为 FreeClip 2 使用智慧音频的[锖色产品图](../THIRD_PARTY_NOTICES.md#huawei-freeclip-2-product-images)。
 FreeBuds Pro 5 使用[白色产品图](../THIRD_PARTY_NOTICES.md#huawei-freebuds-pro-5-product-images)。
+FreeLace Pro 2 的[黑色整机图](../THIRD_PARTY_NOTICES.md#huawei-freelace-pro-2-product-image)
+用于看板、MiLink、蓝牙详情和弹窗，详情只提供单张主图。安装带 libx264 的 FFmpeg 后，
+在仓库根目录执行 `node tools/render-freelace-hint.mjs` 可重新生成 132 × 132 的静音连接动画。
 其他型号仍使用上述默认映射。`HeadsetArtworkTest` 遍历完整
 `EarbudAdapterRegistry.adapters` 验证覆盖。型号目录仍以[兼容性表](compatibility.md)为准；
 不在 UI 后端复制品牌／型号列表。

@@ -37,7 +37,8 @@ internal fun isLikelyEarbudName(deviceName: String?): Boolean {
         ?.filter(Char::isLetterOrDigit)
         .orEmpty()
     if (normalized.isEmpty()) return false
-    return HEADSET_NAME_MARKERS.any(normalized::contains)
+    return normalized == "huaweifreelacepro2" || normalized == "freelacepro2" ||
+        HEADSET_NAME_MARKERS.any(normalized::contains)
 }
 
 internal fun isNativeXiaomiEarbudName(deviceName: String?): Boolean {

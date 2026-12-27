@@ -46,13 +46,15 @@ internal object BoseCapabilityConfigRegistry {
         ),
     )
 
+    // Only shapes with a known Bose carrier may generate a discovered adapter.
+    private val formSuffixes = mapOf(
+        HeadsetFormFactor.TWS to "earbuds",
+        HeadsetFormFactor.HEADPHONES to "headphones",
+    )
+
     private val definitions: List<Definition> = buildList {
-        HeadsetFormFactor.entries.forEach { formFactor ->
+        formSuffixes.forEach { (formFactor, formSuffix) ->
             templates.values.forEach { template ->
-                val formSuffix = when (formFactor) {
-                    HeadsetFormFactor.TWS -> "earbuds"
-                    HeadsetFormFactor.HEADPHONES -> "headphones"
-                }
                 val id = "bose-discovered-$formSuffix-${template.suffix}"
                 val configuration = BoseWireConfig(
                     productId = null,
@@ -80,7 +82,7 @@ internal object BoseCapabilityConfigRegistry {
     init {
         require(
             configurations.size ==
-                HeadsetFormFactor.entries.size * BoseDiscoveredDialect.entries.size,
+                formSuffixes.size * BoseDiscoveredDialect.entries.size,
         )
     }
 

@@ -16,6 +16,10 @@ internal data class NearbyBattery(val reading: BatteryReading, val levels: List<
 internal fun EarbudState.nearbyBattery(): NearbyBattery? {
     val model = adapter ?: return null
     if (!connected || !handshakeAccepted || !HuaweiMiLinkPresentationIds.hasConfirmedCard(model)) return null
+    if (model.formFactor.singleUnit) {
+        val whole = battery.overall.takeIf(BatteryReading::available) ?: return null
+        return NearbyBattery(whole, MiLinkStateCodec.batteryLevels(this, model.formFactor))
+    }
     val ear = listOf(battery.left, battery.right).filter { it.available }.minByOrNull { requireNotNull(it.percent) }
         ?: return null
     return NearbyBattery(ear, MiLinkStateCodec.batteryLevels(this, model.formFactor))

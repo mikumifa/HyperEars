@@ -14,6 +14,7 @@ import android.widget.Toast
 import androidx.core.view.isNotEmpty
 import dev.hyperears.bridge.HeadsetSettingsNavigator
 import dev.hyperears.bridge.ModuleRuntimeGate
+import dev.hyperears.integration.ControlOwnership
 import dev.hyperears.integration.EarbudBattery
 import dev.hyperears.integration.EarbudState
 import dev.hyperears.integration.HuaweiMiLinkPresentationIds
@@ -34,6 +35,8 @@ internal object FreeBudsPro5CardAdapter : MediaHeadsetCardAdapter(
     HuaweiMiLinkPresentationIds.FREEBUDS_PRO_5, componentBattery = true,
 )
 
+internal object FreeLacePro2CardAdapter : MediaHeadsetCardAdapter(HuaweiMiLinkPresentationIds.FREELACE_PRO_2)
+
 internal fun EarbudBattery.compactLevels(): String = buildList {
     if (displayAggregate) {
         add("耳机 ${overall.percent}%")
@@ -50,13 +53,13 @@ internal abstract class MediaHeadsetCardAdapter(
     private val componentBattery: Boolean = false,
     private val noiseRow: Boolean = true,
 ) : MiLinkCardAdapter {
-    private fun bindLevels(root: View, address: String, env: MiLinkCardEnvironment): FreeBudsPro5LevelRow? {
-        if (presentationId != HuaweiMiLinkPresentationIds.FREEBUDS_PRO_5) return null
-        return FreeBudsPro5LevelRow.attach(root, address, env)
-    }
+    private fun bindLevels(root: View, address: String, env: MiLinkCardEnvironment) =
+        HuaweiAncLevelRow.attach(root, address, env, presentationId)
 
-    private fun fitComponentTitle(title: TextView): (() -> Unit)? {
-        if (!componentBattery) return null
+    private val huaweiCard get() = componentBattery || presentationId == HuaweiMiLinkPresentationIds.FREELACE_PRO_2
+
+    private fun fitHuaweiTitle(title: TextView): (() -> Unit)? {
+        if (!huaweiCard) return null
         // The two header buttons reduce the space left for a long retail name.
         val originalSize = title.textSize
         val fitTitle = View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
@@ -82,6 +85,11 @@ internal abstract class MediaHeadsetCardAdapter(
 
     internal fun supports(state: EarbudState, address: String, mode: NoiseMode): Boolean {
         val adapter = state.adapter ?: return false
+        if (presentationId == HuaweiMiLinkPresentationIds.FREELACE_PRO_2 &&
+            (!state.handshakeAccepted || !state.privateChannelConnected ||
+                state.lifecycle.controlOwnership != ControlOwnership.MODULE ||
+                !HuaweiMiLinkPresentationIds.hasConfirmedCard(adapter))
+        ) return false
         return noiseRow && state.address.equals(address, ignoreCase = true) && state.connected &&
             adapter.presentationId == presentationId && adapter.capabilities.noiseControl &&
             mode in adapter.supportedNoiseModes
@@ -181,8 +189,8 @@ internal abstract class MediaHeadsetCardAdapter(
         val expanded = height + extra
         root.layoutParams = root.layoutParams.apply { this.height = expanded }
         // The basic card's stock listener goes directly to system Bluetooth settings.
-        val settings = if (componentBattery) root.findMiLinkView("circulate_bluetooth_card_more_setting") else null
-        val restoreTitle = fitComponentTitle(title)
+        val settings = if (huaweiCard) root.findMiLinkView("circulate_bluetooth_card_more_setting") else null
+        val restoreTitle = fitHuaweiTitle(title)
         // Keep the original button and listener available for host rebinds.
         val replacement = (settings as? android.widget.Button)?.let { original ->
             val parent = original.parent as? ViewGroup ?: return@let null
@@ -227,7 +235,7 @@ internal abstract class MediaHeadsetCardAdapter(
                 } else {
                     val level = state.battery.overall.percent
                     battery.visibility = if (level == null) View.GONE else View.VISIBLE
-                    if (level != null) runCatching { setBattery?.invoke(battery, level, false) }
+                    if (level != null) runCatching { setBattery?.invoke(battery, level, state.battery.overall.charging) }
                 }
                 buttons.forEach { (mode, button) ->
                     button.isEnabled = supports(state, address, mode)
@@ -305,7 +313,7 @@ internal abstract class MediaHeadsetCardAdapter(
                 it.bind(root)
             }
         } else null
-        val restoreTitle = (title as? TextView)?.let(::fitComponentTitle)
+        val restoreTitle = (title as? TextView)?.let(::fitHuaweiTitle)
         val output = MiLinkMediaButton.attach(button, address, env) { spatial?.refresh() }
         val levels = bindLevels(root, address, env)
         return object : MiLinkCardBinding {

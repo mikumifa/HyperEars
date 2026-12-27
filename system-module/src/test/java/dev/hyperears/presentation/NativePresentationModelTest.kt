@@ -59,6 +59,7 @@ class NativePresentationModelTest {
     fun connectionVideoAndPopupUseTheSameConfirmedModelArtwork() {
         val base = state(EarbudBattery.fromSystemAggregate(76))
         listOf(
+            "HUAWEI FreeLace Pro 2" to "headset_huawei_freelace_pro_2",
             "INZONE H9 II" to "headset_sony_inzone_h9_ii",
             "WH-1000XM6" to "headset_sony_wh_1000xm6",
         ).forEach { (name, image) ->

@@ -12,7 +12,7 @@ internal fun EarbudState.huaweiSpatialFor(address: String): HuaweiSpatialMode? {
     val model = adapter ?: return null
     if (!connected || !handshakeAccepted || !privateChannelConnected ||
         lifecycle.controlOwnership != ControlOwnership.MODULE || !this.address.equals(address, true) ||
-        !HuaweiMiLinkPresentationIds.hasConfirmedCard(model)
+        !HuaweiMiLinkPresentationIds.supportsIndependentSpatial(model)
     ) return null
     return features.get<HuaweiSpatialState>()?.mode
 }

@@ -244,6 +244,7 @@ X5s Pro 使用 Bluetooth SIG 标准 SPP UUID 建立 RFCOMM 通道。该 UUID 只
 | HUAWEI FreeBuds 4 | 具体型号 | 公开实现 | 规范化型号精确匹配；Channel 1 合法电量和状态帧分别确认对应能力 | 系统整机 → 私有组件或整机 | 降噪、关闭 |
 | HUAWEI FreeClip 2 | 具体型号 | 实机验证 | 规范化型号精确匹配，Channel 1 合法电量帧启用[专用卡片](huawei-freebuds-protocol.md#freeclip-2开放式夹耳) | 系统整机 → 左右耳与盒优先 | 无（开放式夹耳，不开放降噪） |
 | HUAWEI FreeClip（一代） | 具体型号 | 自动识别、组件电量与重连实机复核通过 | 规范化型号精确匹配；固定 Channel 1；合法电量帧确认私有电量 | 系统整机 → 私有组件 | 无 |
+| HUAWEI FreeLace Pro 2 | 具体型号 | [实机协议验证](huawei-freebuds-protocol.md#freelace-pro-2) | 精确名称和 Channel 1，电量与模式分别确认 | 系统整机 → 私有整机 | 降噪、关闭、通透，降噪支持智慧动态、轻度、均衡、深度 |
 | 其他名称符合 HUAWEI FreeBuds / FreeClip / FreeLace 规则的耳机 | 品牌家族 | 家族外推 | 产品线名称选择一个家族候选；按顺序试探 Channel 1、16；合法电量和状态帧分别确认对应能力 | 系统整机 → 私有组件或整机 | 协议确认后支持降噪、关闭、通透；不开放档位 |
 | 其他华为耳机 | 标准回退 | 标准回退 | Android 标准耳机身份匹配 | 系统整机 | 无 |
 

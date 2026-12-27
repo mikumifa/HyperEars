@@ -49,7 +49,7 @@ data class NativeHeadsetProjection(
     val connectionVideoName: String?
         get() = when {
             artwork.headset == HeadsetArtwork.defaultFor(form).headset -> null
-            form == HeadsetFormFactor.HEADPHONES && singleBattery ||
+            form.singleUnit && singleBattery ||
                 form == HeadsetFormFactor.TWS && artwork.chargingCase != null -> "${artwork.headset.value}_connect"
             else -> null
         }
@@ -76,7 +76,7 @@ data class NativeHeadsetProjection(
             val live = state.battery
             val battery = state.batteryForDisplay
             val single = adapter.batterySource == BatterySource.SYSTEM_AGGREGATE ||
-                battery.displayAggregate || adapter.formFactor == HeadsetFormFactor.HEADPHONES
+                battery.displayAggregate || adapter.formFactor.singleUnit
             val unknown = BatteryReading(null, false)
             return NativeHeadsetProjection(
                 address = address,

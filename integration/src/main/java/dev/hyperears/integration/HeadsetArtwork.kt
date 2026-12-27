@@ -32,7 +32,7 @@ data class HeadsetArtwork(
 
         fun defaultFor(form: HeadsetFormFactor): HeadsetArtwork = when (form) {
             HeadsetFormFactor.TWS -> EARBUDS
-            HeadsetFormFactor.HEADPHONES -> HEADPHONES
+            HeadsetFormFactor.HEADPHONES, HeadsetFormFactor.NECKBAND -> HEADPHONES
         }
     }
 }

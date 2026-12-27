@@ -27,7 +27,7 @@ class FreeBudsPro5LevelRowTest {
 
     @Test
     fun menuLabelsFollowTheConfirmedProtocolLevel() {
-        val labels = FreeBudsPro5Level.entries.map { it.wire to it.label }
+        val labels = FreeBudsPro5Level.entries.map { it.wire to it.label(HuaweiMiLinkPresentationIds.FREEBUDS_PRO_5) }
         assertEquals(listOf(3 to "智慧双擎", 1 to "轻度", 0 to "均衡", 2 to "深度"), labels)
     }
 
@@ -38,11 +38,11 @@ class FreeBudsPro5LevelRowTest {
         ))
         adapter.receive(HuaweiFreebudsSppCodec.packet(0x0108, listOf(2 to byteArrayOf(100, 93, 71))))
         val pending = EarbudState(address = address, lifecycle = live, adapter = adapter.snapshot())
-        assertNull(pending.pro5LevelFor(address))
+        assertNull(pending.huaweiLevelFor(address, HuaweiMiLinkPresentationIds.FREEBUDS_PRO_5))
         adapter.receive(HuaweiFreebudsSppCodec.packet(0x2B2A, listOf(1 to byteArrayOf(3, 1))))
         val model = adapter.snapshot()
         val state = pending.copy(adapter = model, features = adapter.runtimeState().features)
-        assertEquals(FreeBudsPro5Level.SMART, state.pro5LevelFor(address))
+        assertEquals(FreeBudsPro5Level.SMART, state.huaweiLevelFor(address, HuaweiMiLinkPresentationIds.FREEBUDS_PRO_5))
         for (other in listOf(
             state.copy(address = "02:00:00:00:00:02"),
             state.copy(lifecycle = DeviceLifecycle()),
@@ -57,6 +57,6 @@ class FreeBudsPro5LevelRowTest {
             state.withFeature(NoiseModeFeatureState(NoiseMode.OFF)),
             state.withFeature(NoiseModeFeatureState(NoiseMode.TRANSPARENCY)),
             state.withFeature(FreeBudsPro5AncState(null)),
-        )) assertNull(other.pro5LevelFor(address))
+        )) assertNull(other.huaweiLevelFor(address, HuaweiMiLinkPresentationIds.FREEBUDS_PRO_5))
     }
 }

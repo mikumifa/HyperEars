@@ -183,14 +183,14 @@ object DeviceSessionUiProjector {
         val battery = state.batteryForDisplay
         val cachedCase = !state.battery.case.available && state.retainedCasePercent != null
         val caseMetric = battery.case.metric("充电盒", cached = cachedCase)
-        val headphones = adapter?.formFactor == HeadsetFormFactor.HEADPHONES
+        val singleUnit = adapter?.formFactor?.singleUnit == true
         // Aggregate values may be mirrored into left/right for MiLink. They are still one reading.
-        val aggregate = headphones || battery.displayAggregate ||
+        val aggregate = singleUnit || battery.displayAggregate ||
             adapter?.batterySource == BatterySource.SYSTEM_AGGREGATE &&
             !battery.left.available && !battery.right.available
         if (aggregate) {
             val reading = battery.overall.takeIf(BatteryReading::available)
-                ?: if (headphones) {
+                ?: if (singleUnit) {
                     battery.left.takeIf(BatteryReading::available)
                         ?: battery.right.takeIf(BatteryReading::available)
                         ?: battery.overall
@@ -198,7 +198,7 @@ object DeviceSessionUiProjector {
                     battery.overall
                 }
             add(reading.metric("整机"))
-            if (!headphones && battery.case.available) add(caseMetric)
+            if (!singleUnit && battery.case.available) add(caseMetric)
         } else {
             add(battery.left.metric("左耳"))
             add(battery.right.metric("右耳"))
@@ -290,6 +290,7 @@ private fun NoiseMode.controlOrder(): Int = when (this) {
 private fun HeadsetFormFactor.displayName(): String = when (this) {
     HeadsetFormFactor.TWS -> "分体耳机"
     HeadsetFormFactor.HEADPHONES -> "头戴式"
+    HeadsetFormFactor.NECKBAND -> "颈挂式"
 }
 
 private fun BatterySource.displayName(): String = when (this) {

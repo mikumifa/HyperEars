@@ -5,10 +5,10 @@ FreeClip 2 与 FreeBuds Pro 5 的版本演进、系统电量排查、实测证�
 ## 验证范围
 
 - 依据：melianmiko/OpenFreebuds（GPL-3.0）`driver/huawei` 包与对应测试夹具交叉验证。
-- 耳机：HUAWEI FreeBuds Pro 5、HUAWEI FreeBuds Pro 3、HUAWEI FreeBuds 5i。
-- 传输：Bluetooth Classic RFCOMM SPP；Pro 3 和 Pro 5 使用 Channel 1，5i 使用 Channel 16。
+- 耳机：HUAWEI FreeLace Pro 2、HUAWEI FreeBuds Pro 5、HUAWEI FreeBuds Pro 3、HUAWEI FreeBuds 5i。
+- 传输：Bluetooth Classic RFCOMM SPP；FreeLace Pro 2、FreeBuds Pro 3 和 Pro 5 使用 Channel 1，5i 使用 Channel 16。
 - 厂商 App：华为智慧音频。
-- 证据等级：FreeBuds Pro 5、FreeBuds Pro 3、FreeBuds 5i 实机验证（5i 以真实设备 HCI 捕获记录为起始证据）；其他家族候选依据公开实现，
+- 证据等级：FreeLace Pro 2、FreeBuds Pro 5、FreeBuds Pro 3、FreeBuds 5i 实机验证（5i 以真实设备 HCI 捕获记录为起始证据）；其他家族候选依据公开实现，
   在合法协议响应后开放对应能力。
 
 ## 帧格式
@@ -157,6 +157,32 @@ FreeBuds 5i 的抓包记录确认标准模式写入使用同一 `2B 04` 命令�
 - 具体型号使用已确认的 Channel；家族候选由同一 Adapter 依次试探 Channel 1、16。单个
   端点在有限次数内未获得有效响应时进入下一端点，全部失败后保持标准耳机回退。
 
+## FreeLace Pro 2
+
+经典蓝牙名称规范化后只匹配 `huaweifreelacepro2` 或 `freelacepro2`，沿用标准耳机与原生设备过滤。
+颈挂式耳机用 Channel 1 分别查询 `01 08` 和 `2B 2A`。不发送分体耳机的独立空间音频查询或写入。
+
+- 实测电量帧 `01 08` 的参数 1 为 `2E`，参数 2 同时包含 `2E 64 00`。只采用参数 1 的整机电量 46%。
+  参数 2 不构成左右耳和盒电量。仅有参数 2 时不确认电量能力。收到有效整机回报后启用专用卡片。
+- 小米的单电池展示使用第 3 和第 6 个槽位。蓝牙详情页使用当前私有整机读数及单张图片。
+  断开、协议未确认或厂商接管时，详情汇总值交还系统。
+- 模式写入 `2B 04` 参数 1 按模式、档位排列，`2B 2A` 回报按档位、模式排列。仅收到 ACK 时不改变选择。
+  实机从深度降噪依次切换四档、通透、关闭，再恢复深度。独立回读见下表。
+- 蓝牙通道由智慧音频占用时沿用厂商应用退避和断线恢复策略。重连后重新确认模式与档位。
+
+| 功能 | 写入参数 | 实测回报参数 |
+| --- | --- | --- |
+| 智慧动态 | `01 03` | `03 01` |
+| 轻度 | `01 01` | `01 01` |
+| 均衡 | `01 00` | `00 01` |
+| 深度 | `01 02` | `02 01` |
+| 通透（保留原档） | `02 FF` | `01 02` |
+| 关闭 | `00 00` | `00 00` |
+
+通透的首字节不是降噪档位。关闭、通透及未知档值均隐藏档位选择。常规开启降噪沿用 `01 FF` 保留上次档位。
+模式和名称参考华为的[噪声控制说明](https://consumer.huawei.com/cn/support/content/zh-cn15873074/)
+和[降噪档位说明](https://consumer.huawei.com/cn/support/content/zh-cn15770728/)。
+
 ## FreeBuds Pro 5
 
 2026-12-22 在小米 17（Android 17、HyperOS 4）上验证 T0023 / T0023C。
@@ -231,7 +257,7 @@ FreeClip 2 使用 `5A` SPP 帧协议与 RFCOMM Channel 1，但无降噪、通透
 连接确认使用 SCN 1（标准 SPP UUID `00001101-0000-1000-8000-00805f9b34fb`），电量读取
 与组件电量显示已验证。
 FreeClip 一代使用独立精确画像 `huawei-freeclip`（固定 Channel 1、电量专用），不与 FreeClip 2
-共享型号声明；FreeLace 等其余产品线继续使用华为家族候选。
+共享型号声明；除 FreeLace Pro 2 外，其他 FreeLace 名称继续使用华为家族候选。
 
 ### FreeClip 2 的系统展示
 

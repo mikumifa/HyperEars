@@ -640,9 +640,10 @@ data class AdapterControlResult(
  * This is deliberately platform-neutral. The MiLink bridge maps it onto one known stock carrier
  * ID per form factor; concrete model identity never leaks into Xiaomi's device-ID registry.
  */
-enum class HeadsetFormFactor {
-    TWS,
-    HEADPHONES,
+enum class HeadsetFormFactor(val singleUnit: Boolean) {
+    TWS(false),
+    HEADPHONES(true),
+    NECKBAND(true),
 }
 
 /** Opaque link from a concrete device adapter to its platform-specific MiLink presentation. */

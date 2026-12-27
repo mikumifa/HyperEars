@@ -373,7 +373,7 @@ internal class MiLinkSpatialAudio private constructor(
             }.apply { isAccessible = true }
             val candidate = state(address).adapter?.let(SonyAdapterRegistry::hasHeadTrackerCandidate) == true
             val tracker = if (candidate) runCatching { MiLinkHeadTracker(audio, address) }.getOrNull() else null
-            val huaweiModel = state(address).adapter?.let(HuaweiMiLinkPresentationIds::hasConfirmedCard) == true
+            val huaweiModel = state(address).adapter?.let(HuaweiMiLinkPresentationIds::supportsIndependentSpatial) == true
             val order = if (huaweiModel) {
                 listOf(SpatialMode.OFF, SpatialMode.IMMERSIVE, SpatialMode.TRACKING)
             } else SpatialMode.entries.filter { it != SpatialMode.TRACKING || candidate }

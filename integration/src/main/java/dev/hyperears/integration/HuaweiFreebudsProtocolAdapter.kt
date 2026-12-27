@@ -7,6 +7,7 @@ internal data class HuaweiProtocolProfile(
     val extension: HuaweiProtocolExtension? = null,
     val independentSpatial: Boolean = false,
     val preferComponentBattery: Boolean = false,
+    val singleUnit: Boolean = false,
 ) {
     val noiseTelemetryEnabled: Boolean get() = noiseModes.isNotEmpty()
 
@@ -79,6 +80,7 @@ internal abstract class HuaweiFreebudsProtocolAdapter(
     override fun onProtocolReset() {
         super.onProtocolReset()
         if (profile.independentSpatial) removeFeatureState(HuaweiSpatialState.FEATURE_ID)
+        if (profile.extension is HuaweiAncExtension) profile.extension.featureIds.forEach { removeFeatureState(it) }
     }
 
     override fun onInitialProtocolUnavailable(): InitialProtocolFailureResolution =
@@ -202,11 +204,6 @@ internal class HuaweiFreeBudsPro5Adapter : HuaweiFreebudsProtocolAdapter(
 
     override fun matches(identity: EarbudIdentity): Boolean = definition.matches(identity)
 
-    override fun onProtocolReset() {
-        super.onProtocolReset()
-        removeFeatureState(FreeBudsPro5AncState.FEATURE_ID)
-    }
-
     companion object {
         const val ID = "huawei-freebuds-pro-5"
         private val MODEL_NAMES = setOf("huaweifreebudspro5", "freebudspro5")
@@ -220,9 +217,38 @@ internal class HuaweiFreeBudsPro5Adapter : HuaweiFreebudsProtocolAdapter(
     }
 }
 
+/** M0004 has one battery. Only a real whole-device report can activate its MiLink card. */
+internal class HuaweiFreeLacePro2Adapter : HuaweiFreebudsProtocolAdapter(
+    endpointPrefix = "huawei-freelace-pro-2",
+    channelNumbers = listOf(1),
+    profile = HUAWEI_FAMILY_PROFILE.copy(singleUnit = true, extension = FreeLacePro2Anc),
+) {
+    override val id = ID
+    override val displayName: String get() = definition.displayName
+    override val formFactor = HeadsetFormFactor.NECKBAND
+    override val artwork = HeadsetArtwork(HeadsetArtworkId("headset_huawei_freelace_pro_2"))
+    override val miLinkCardPresentationId: MiLinkCardPresentationId?
+        get() = HuaweiMiLinkPresentationIds.FREELACE_PRO_2.takeIf {
+            effectiveBatterySource() == BatterySource.PRIVATE_PROTOCOL
+        }
+    override val resolution = AdapterResolution.EXACT_MATCH
+
+    override fun matches(identity: EarbudIdentity): Boolean = definition.matches(identity)
+
+    companion object {
+        const val ID = "huawei-freelace-pro-2"
+        private val MODEL_NAMES = setOf("huaweifreelacepro2", "freelacepro2")
+        internal val definition = AdapterDefinition(
+            ID, "HUAWEI FreeLace Pro 2", AdapterResolution.EXACT_MATCH, ::HuaweiFreeLacePro2Adapter,
+        ) { identity ->
+            StandardEarbudAdapter.definition.matches(identity) && identity.normalizedName in MODEL_NAMES
+        }
+    }
+}
+
 /** Let the first valid report win over the provisional Android reading, within one connection. */
 fun AdapterSnapshot.componentBatteryGraceMs(ageMs: Long): Long {
-    if (HuaweiMiLinkPresentationIds.forModel(id) == null || resolution != AdapterResolution.EXACT_MATCH ||
+    if (formFactor.singleUnit || HuaweiMiLinkPresentationIds.forModel(id) == null || resolution != AdapterResolution.EXACT_MATCH ||
         !privateProtocolRequired || batterySource != BatterySource.SYSTEM_AGGREGATE || ageMs !in 0L..3_999L
     ) return 0L
     return 4_000L - ageMs
@@ -231,16 +257,21 @@ fun AdapterSnapshot.componentBatteryGraceMs(ageMs: Long): Long {
 object HuaweiMiLinkPresentationIds {
     val FREECLIP_2 = MiLinkCardPresentationId(HuaweiFreeClip2Adapter.ID)
     val FREEBUDS_PRO_5 = MiLinkCardPresentationId(HuaweiFreeBudsPro5Adapter.ID)
+    val FREELACE_PRO_2 = MiLinkCardPresentationId(HuaweiFreeLacePro2Adapter.ID)
 
     internal fun forModel(id: String): MiLinkCardPresentationId? = when (id) {
         HuaweiFreeClip2Adapter.ID -> FREECLIP_2
         HuaweiFreeBudsPro5Adapter.ID -> FREEBUDS_PRO_5
+        HuaweiFreeLacePro2Adapter.ID -> FREELACE_PRO_2
         else -> null
     }
 
     fun hasConfirmedCard(adapter: AdapterSnapshot): Boolean =
         adapter.resolution == AdapterResolution.EXACT_MATCH && adapter.presentationId != null &&
             adapter.presentationId == forModel(adapter.id) && adapter.batterySource == BatterySource.PRIVATE_PROTOCOL
+
+    fun supportsIndependentSpatial(adapter: AdapterSnapshot): Boolean =
+        hasConfirmedCard(adapter) && (adapter.presentationId == FREECLIP_2 || adapter.presentationId == FREEBUDS_PRO_5)
 
     fun supportsMediaShortcut(adapter: AdapterSnapshot): Boolean =
         hasConfirmedCard(adapter) && adapter.capabilities.audioHandoff
@@ -352,7 +383,12 @@ private class HuaweiFreebudsProtocolSession(
                 return@forEach
             }
 
-            HuaweiFreebudsSppCodec.parseBatteryFrame(frameBytes)?.let { battery ->
+            HuaweiFreebudsSppCodec.parseBatteryFrame(frameBytes)?.let { report ->
+                val battery = if (profile.singleUnit) {
+                    // The neckband also sends a TWS-shaped tuple (e.g. 46, 100, 0). Only TLV 1 is a battery.
+                    if (report.globalPercent == null) return@forEach
+                    report.copy(leftPercent = null, rightPercent = null, casePercent = null)
+                } else report
                 add(
                     ProtocolEvent.FeatureStateChanged(
                         BatteryFeatureState(

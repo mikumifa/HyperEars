@@ -7,14 +7,14 @@ object MiLinkStateCodec {
     /**
      * MiLink always transports six integers, but their presentation depends on HeadsetInfo.type.
      *
-     * Single-battery presentations read the level and charging flag from slots 2 and 5, so an
-     * over-ear headset must not be projected onto the left/right UI.
+     * Single-battery presentations read the level and charging flag from slots 2 and 5, so a
+     * headset with one battery must not be projected onto the left/right UI.
      */
     fun batteryLevels(
         state: EarbudState,
         formFactor: HeadsetFormFactor = HeadsetFormFactor.TWS,
     ): List<Int> {
-        if (formFactor == HeadsetFormFactor.HEADPHONES) {
+        if (formFactor.singleUnit) {
             val aggregate = state.battery.overall.takeIf(BatteryReading::available)
                 ?: state.battery.right.takeIf(BatteryReading::available)
                 ?: state.battery.left
