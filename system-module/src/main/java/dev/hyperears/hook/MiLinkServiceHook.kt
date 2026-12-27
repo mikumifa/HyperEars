@@ -32,7 +32,6 @@ import dev.hyperears.integration.NoiseMode
 import dev.hyperears.integration.NoiseModeFeatureState
 import dev.hyperears.integration.withFeature
 import dev.hyperears.presentation.NativeAdmission
-import dev.hyperears.presentation.NativeArtworkLoader
 import dev.hyperears.settings.ModuleSettingsRuntime
 import java.io.Closeable
 import java.lang.reflect.Method
@@ -156,7 +155,6 @@ internal class MiLinkServiceHook : HookContext() {
                         it.parameterTypes[1] == Int::class.javaPrimitiveType
                 }
             check(bindings.isNotEmpty())
-            var loader: NativeArtworkLoader? = null
             val shortcut = MiLinkMediaShortcut(::stateForAddress)
             val battery = MiLinkNearbyBattery().also { nearbyBattery = it }
             bindings.forEach { bind ->
@@ -164,6 +162,7 @@ internal class MiLinkServiceHook : HookContext() {
                 hookBefore(bind) {
                     runCatching {
                         val row = getObjectField(args.firstOrNull(), "itemView") as? View ?: return@hookBefore
+                        MiLinkArtwork.cancel(row)
                         battery.unbind(row)
                         shortcut.unbind(row)
                     }
@@ -180,9 +179,12 @@ internal class MiLinkServiceHook : HookContext() {
                         val icon = row.findMiLinkView("ivItem") as? ImageView ?: return@hookAfter
                         shortcut.bind(row, icon, state)
                         val artwork = state.modelArtwork() ?: return@hookAfter
-                        val images = loader ?: NativeArtworkLoader(row.context, maxEdge = 1024).also { loader = it }
                         val fallback = HeadsetArtwork.defaultFor(requireNotNull(state.adapter).formFactor)
-                        icon.setImageDrawable(images.load(artwork, fallback.headset))
+                        MiLinkArtwork.bind(row, address, artwork, fallback.headset) { current, drawable ->
+                            if (current.tag == tag && stateForAddress(address).modelArtwork() == artwork) {
+                                (current.findMiLinkView("ivItem") as? ImageView)?.setImageDrawable(drawable)
+                            }
+                        }
                     }.onFailure { ModuleLog.debug("MiLinkUi", "nearby icon unavailable") }
                 }
             }
@@ -863,6 +865,7 @@ internal class MiLinkServiceHook : HookContext() {
         targetHeadsetAddresses.clear()
         receipts.clear()
         ProcessStateStore.clear()
+        MiLinkArtwork.clear()
         nearbyBattery?.clear()
         foldedCard.clear()
     }
@@ -888,6 +891,9 @@ internal class MiLinkServiceHook : HookContext() {
             if (systemOwned || !state.sessionActive) foldedCard.forget(it)
             nearbyBattery?.refresh(it, if (systemOwned) EarbudState() else state)
             if (state.sessionActive && !systemOwned) {
+                if (nearbyBattery != null && previous.modelArtwork() != state.modelArtwork()) {
+                    context?.let { host -> MiLinkArtwork.prepare(host, state) }
+                }
                 knownAddresses += normalized
                 receipts.observeStateAccepted(state, sessionToken)
             } else {

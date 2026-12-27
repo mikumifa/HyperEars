@@ -30,8 +30,13 @@ internal class NativeArtworkLoader(context: Context, private val maxEdge: Int = 
     fun resourceId(id: HeadsetArtworkId): Int =
         drawableId("${id.value}_framed").takeIf { it != 0 } ?: drawableId(id.value)
 
+    // Cache hits never wait on a worker decoding a different model.
+    fun cached(id: HeadsetArtworkId): Drawable? = cache[id.value]?.toDrawable(resources)?.apply {
+        isFilterBitmap = true
+    }
+
     fun load(id: HeadsetArtworkId, fallback: HeadsetArtworkId): Drawable {
-        val bitmap = cache[id.value] ?: synchronized(cache) {
+        val bitmap = cache[id.value] ?: synchronized(this) {
             cache[id.value] ?: run {
                 fun decode(name: HeadsetArtworkId): Bitmap? {
                     val framed = drawableId("${name.value}_framed")

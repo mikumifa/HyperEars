@@ -3,6 +3,7 @@ package dev.hyperears.hook
 import android.content.Context
 import android.database.Cursor
 import android.database.CursorWrapper
+import android.util.LruCache
 import dev.hyperears.bridge.ModuleContract
 import dev.hyperears.integration.AdapterResolution
 import dev.hyperears.integration.EarbudState
@@ -98,6 +99,9 @@ internal class MiLinkIconCursor private constructor(
     }
 
     companion object {
+        // Only positive bundled resource IDs are stable for the lifetime of the injected process.
+        private val resourceIds = LruCache<HeadsetArtworkId, Int>(64)
+
         fun wrap(
             cursor: Cursor, context: Context, states: List<EarbudState>, foldedCard: MiLinkFoldedCard,
         ): Cursor {
@@ -105,10 +109,12 @@ internal class MiLinkIconCursor private constructor(
             if (names.isEmpty()) return cursor
             val icon = cursor.getColumnIndex("icon")
             if (icon < 0) return cursor
-            val loader = NativeArtworkLoader(context)
+            val loader by lazy(LazyThreadSafetyMode.NONE) { NativeArtworkLoader(context) }
             val icons = names.mapNotNull { name ->
-                val resource = loader.resourceId(name)
-                if (resource == 0) return@mapNotNull null
+                val resource = resourceIds[name] ?: loader.resourceId(name).also {
+                    if (it == 0) return@mapNotNull null
+                    resourceIds.put(name, it)
+                }
                 name to """{"t":1,"d":{"pkg":"${ModuleContract.MODULE_PACKAGE}","id":$resource}}"""
             }.toMap()
             return if (icons.isEmpty()) cursor else MiLinkIconCursor(cursor, icon, foldedCard, states, icons)

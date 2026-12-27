@@ -10,7 +10,6 @@ import dev.hyperears.integration.HeadsetArtwork
 import dev.hyperears.integration.HeadsetArtworkId
 import dev.hyperears.integration.MiLinkCardPresentationId
 import dev.hyperears.integration.StandardControlRequest
-import dev.hyperears.presentation.NativeArtworkLoader
 import java.lang.ref.WeakReference
 import java.util.WeakHashMap
 import java.util.Locale
@@ -72,7 +71,6 @@ internal class MiLinkHeadsetDetailExtension(
         }
     }
 
-    private var artworkLoader: NativeArtworkLoader? = null
     private val stateObservers = linkedMapOf<Any, Pair<String, (EarbudState) -> Unit>>()
     private val environment = MiLinkCardEnvironment(
         hostClassLoader = hostClassLoader,
@@ -236,17 +234,27 @@ internal class MiLinkHeadsetDetailExtension(
             current.restore()
             target.artwork = null
         }
-        if (id == null) return
+        if (id == null) {
+            MiLinkArtwork.cancel(root)
+            return
+        }
         runCatching {
-            val image = root.findMiLinkView("device_item") as? ImageView ?: return
-            val loader = artworkLoader ?: NativeArtworkLoader(root.context, maxEdge = 1024).also { artworkLoader = it }
+            val address = target.address
+            val owner = WeakReference(target)
             val fallback = HeadsetArtwork.defaultFor(requireNotNull(state.adapter).formFactor).headset
-            val drawable = loader.load(id, fallback)
-            target.artwork = ArtworkBinding(id, image, drawable)
+            MiLinkArtwork.bind(root, address, id, fallback) { view, drawable ->
+                val active = owner.get() ?: return@bind
+                if (!view.isAttachedToWindow || active.address != address ||
+                    environment.stateProvider(address).modelArtwork() != id
+                ) return@bind
+                val image = view.findMiLinkView("device_item") as? ImageView ?: return@bind
+                active.artwork = ArtworkBinding(id, image, drawable)
+            }
         }.onFailure { ModuleLog.debug("MiLinkUi", "optional headset artwork unavailable") }
     }
 
     private fun release(target: Target) {
+        target.root.get()?.let(MiLinkArtwork::cancel)
         target.artwork?.restore()
         target.artwork = null
         target.binding?.unbind()
