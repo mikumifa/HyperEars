@@ -92,16 +92,21 @@ internal class HuaweiFreeBuds4Adapter : HuaweiFreebudsProtocolAdapter(
     profile = FREEBUDS_4_PROFILE,
 ) {
     override val id: String = ID
-    override val displayName: String = "HUAWEI FreeBuds 4"
+    override val displayName: String get() = definition.displayName
     override val resolution: AdapterResolution = AdapterResolution.EXACT_MATCH
 
-    override fun matches(identity: EarbudIdentity): Boolean =
-        super.matches(identity) &&
-            normalizeDeviceName(identity.deviceName.orEmpty()) in MODEL_NAMES
+    override fun matches(identity: EarbudIdentity): Boolean = definition.matches(identity)
 
     companion object {
         const val ID = "huawei-freebuds-4"
         private val MODEL_NAMES = setOf("huaweifreebuds4", "freebuds4")
+
+        internal val definition = AdapterDefinition(
+            ID, "HUAWEI FreeBuds 4", AdapterResolution.EXACT_MATCH, ::HuaweiFreeBuds4Adapter,
+        ) { identity ->
+            StandardEarbudAdapter.definition.matches(identity) &&
+                identity.normalizedName in MODEL_NAMES
+        }
     }
 }
 
@@ -120,16 +125,21 @@ internal class HuaweiFreeClipAdapter : HuaweiFreebudsProtocolAdapter(
     profile = FREECLIP_PROFILE,
 ) {
     override val id: String = ID
-    override val displayName: String = "HUAWEI FreeClip"
+    override val displayName: String get() = definition.displayName
     override val resolution: AdapterResolution = AdapterResolution.EXACT_MATCH
 
-    override fun matches(identity: EarbudIdentity): Boolean =
-        super.matches(identity) &&
-            normalizeDeviceName(identity.deviceName.orEmpty()) in MODEL_NAMES
+    override fun matches(identity: EarbudIdentity): Boolean = definition.matches(identity)
 
     companion object {
         const val ID = "huawei-freeclip"
         private val MODEL_NAMES = setOf("huaweifreeclip", "freeclip")
+
+        internal val definition = AdapterDefinition(
+            ID, "HUAWEI FreeClip", AdapterResolution.EXACT_MATCH, ::HuaweiFreeClipAdapter,
+        ) { identity ->
+            StandardEarbudAdapter.definition.matches(identity) &&
+                identity.normalizedName in MODEL_NAMES
+        }
     }
 }
 
@@ -140,7 +150,7 @@ internal class HuaweiFreeClip2Adapter : HuaweiFreebudsProtocolAdapter(
     profile = FREECLIP_PROFILE.copy(independentSpatial = true, preferComponentBattery = true),
 ) {
     override val id: String = ID
-    override val displayName: String = "HUAWEI FreeClip 2"
+    override val displayName: String get() = definition.displayName
     override val artwork = HeadsetArtwork(
         HeadsetArtworkId("headset_huawei_freeclip_2"),
         HeadsetArtworkId("headset_huawei_freeclip_2_case"),
@@ -152,13 +162,18 @@ internal class HuaweiFreeClip2Adapter : HuaweiFreebudsProtocolAdapter(
         }
     override val resolution: AdapterResolution = AdapterResolution.EXACT_MATCH
 
-    override fun matches(identity: EarbudIdentity): Boolean =
-        super.matches(identity) &&
-            normalizeDeviceName(identity.deviceName.orEmpty()) in MODEL_NAMES
+    override fun matches(identity: EarbudIdentity): Boolean = definition.matches(identity)
 
     companion object {
         const val ID = "huawei-freeclip-2"
         private val MODEL_NAMES = setOf("huaweifreeclip2", "freeclip2")
+
+        internal val definition = AdapterDefinition(
+            ID, "HUAWEI FreeClip 2", AdapterResolution.EXACT_MATCH, ::HuaweiFreeClip2Adapter,
+        ) { identity ->
+            StandardEarbudAdapter.definition.matches(identity) &&
+                identity.normalizedName in MODEL_NAMES
+        }
     }
 }
 
@@ -173,7 +188,7 @@ internal class HuaweiFreeBudsPro5Adapter : HuaweiFreebudsProtocolAdapter(
     ),
 ) {
     override val id: String = ID
-    override val displayName: String = "HUAWEI FreeBuds Pro 5"
+    override val displayName: String get() = definition.displayName
     override val artwork = HeadsetArtwork(
         HeadsetArtworkId("headset_huawei_freebuds_pro_5"),
         HeadsetArtworkId("headset_huawei_freebuds_pro_5_case"),
@@ -185,9 +200,7 @@ internal class HuaweiFreeBudsPro5Adapter : HuaweiFreebudsProtocolAdapter(
         }
     override val resolution: AdapterResolution = AdapterResolution.EXACT_MATCH
 
-    override fun matches(identity: EarbudIdentity): Boolean =
-        super.matches(identity) &&
-            normalizeDeviceName(identity.deviceName.orEmpty()) in MODEL_NAMES
+    override fun matches(identity: EarbudIdentity): Boolean = definition.matches(identity)
 
     override fun onProtocolReset() {
         super.onProtocolReset()
@@ -197,6 +210,13 @@ internal class HuaweiFreeBudsPro5Adapter : HuaweiFreebudsProtocolAdapter(
     companion object {
         const val ID = "huawei-freebuds-pro-5"
         private val MODEL_NAMES = setOf("huaweifreebudspro5", "freebudspro5")
+
+        internal val definition = AdapterDefinition(
+            ID, "HUAWEI FreeBuds Pro 5", AdapterResolution.EXACT_MATCH, ::HuaweiFreeBudsPro5Adapter,
+        ) { identity ->
+            StandardEarbudAdapter.definition.matches(identity) &&
+                identity.normalizedName in MODEL_NAMES
+        }
     }
 }
 
@@ -232,14 +252,10 @@ internal class HuaweiFreebudsFamilyAdapter : HuaweiFreebudsProtocolAdapter(
     profile = HUAWEI_FAMILY_PROFILE,
 ) {
     override val id: String = ID
-    override val displayName: String = "HUAWEI FreeBuds protocol family"
+    override val displayName: String get() = definition.displayName
     override val resolution: AdapterResolution = AdapterResolution.FAMILY_MATCH
 
-    override fun matches(identity: EarbudIdentity): Boolean {
-        if (!super.matches(identity)) return false
-        val name = normalizeDeviceName(identity.deviceName.orEmpty())
-        return HUAWEI_AUDIO_PREFIXES.any(name::startsWith)
-    }
+    override fun matches(identity: EarbudIdentity): Boolean = definition.matches(identity)
 
     companion object {
         const val ID = "huawei-freebuds-family"
@@ -251,6 +267,14 @@ internal class HuaweiFreebudsFamilyAdapter : HuaweiFreebudsProtocolAdapter(
             "huaweifreelace",
             "freelace",
         )
+
+        internal val definition = AdapterDefinition(
+            ID, "HUAWEI FreeBuds protocol family", AdapterResolution.FAMILY_MATCH, ::HuaweiFreebudsFamilyAdapter,
+        ) { identity ->
+            if (!StandardEarbudAdapter.definition.matches(identity)) return@AdapterDefinition false
+            val name = identity.normalizedName
+            HUAWEI_AUDIO_PREFIXES.any(name::startsWith)
+        }
     }
 }
 
