@@ -187,9 +187,9 @@ internal object GitHubReleaseUrl {
     }.getOrNull()
 }
 
-/** Only this fork uses the numeric pro5 build suffix as a release sequence. */
+/** The pro5 and personal tags share one revision sequence across the rename. */
 internal object PersonalVersion {
-    private val format = Regex("""[0-9]+\.[0-9]+\.[0-9]+\+pro5\.([0-9]+)""")
+    private val format = Regex("""[0-9]+\.[0-9]+\.[0-9]+\+(?:pro5|personal)\.([0-9]+)""")
 
     private fun revision(value: String): Long? =
         format.matchEntire(value)?.groupValues?.get(1)?.toLongOrNull()

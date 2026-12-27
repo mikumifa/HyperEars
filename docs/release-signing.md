@@ -4,7 +4,12 @@
 
 [mikumifa/HyperEars Releases](https://github.com/mikumifa/HyperEars/releases) 使用个人签名。
 同签名且版本号允许时可以覆盖安装。上游公开签名与个人签名不同，切换签名通常需要卸载，
-会清除本地设置。应用内的更新检查目前仍指向上游，个人版更新请以本仓库 Releases 为准。
+会清除本地设置。自 `4.1.0+pro5.13` 起，个人版的应用内更新检查使用本仓库的 Releases。
+
+`4.1.0+pro5.15` 是更名过渡版本。它同时识别 `+pro5.N` 和 `+personal.N`，先比较基础版本，
+再按数字比较同一序列的修订号。下一版计划使用 `4.1.0+personal.16`。Android 的
+`versionCode` 继续递增。仍在使用 `pro5.13` 或 `pro5.14` 的用户若错过过渡版，
+可从本仓库 Releases 手动下载同签名新版并覆盖安装一次。
 
 下载同一版本的 APK 和 `.sha256` 后，在下载目录执行以下命令，文件名按实际版本替换。
 

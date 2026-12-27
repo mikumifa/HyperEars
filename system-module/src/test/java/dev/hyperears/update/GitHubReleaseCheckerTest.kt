@@ -36,6 +36,23 @@ class GitHubReleaseCheckerTest {
     }
 
     @Test
+    fun transitionReleaseCanDiscoverTheRenamedLineWithoutOfferingDowngrades() = runBlocking {
+        val prefix = "/mikumifa/HyperEars/releases/tag/v4.1.0"
+        val bridge = checker("${prefix}%2Bpro5.15")
+        assertTrue(bridge.check("4.1.0+pro5.14") is UpdateCheckResult.Available)
+        assertEquals(UpdateCheckResult.UpToDate, bridge.check("4.1.0+personal.16"))
+        for (plus in listOf("+", "%2B")) {
+            val path = "$prefix${plus}personal.16"
+            val renamed = checker(path)
+            assertEquals(
+                UpdateCheckResult.Available(ReleaseInfo("4.1.0+personal.16", "https://github.com$path")),
+                renamed.check("4.1.0+pro5.15"),
+            )
+            assertEquals(UpdateCheckResult.UpToDate, renamed.check("4.1.0+personal.16"))
+        }
+    }
+
+    @Test
     fun upstreamAndUnexpectedTagsNeverOfferAnInstall() = runBlocking {
         for (path in listOf(
             "https://github.com/silverpoetry/HyperEars/releases/tag/v5.0.0+pro5.1",
