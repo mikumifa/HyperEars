@@ -4,7 +4,6 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.content.SharedPreferences
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -33,7 +32,7 @@ import dev.hyperears.root.RootAction
 import dev.hyperears.root.RootActionState
 import dev.hyperears.root.RootCommandRunner
 import dev.hyperears.settings.ModuleSettings
-import dev.hyperears.settings.ModuleSettingsStore
+import dev.hyperears.settings.SettingsCommit
 import dev.hyperears.ui.dashboard.DashboardUiState
 import dev.hyperears.ui.dashboard.DashboardRuntimeState
 import dev.hyperears.ui.dashboard.DeviceSessionCollection
@@ -55,7 +54,7 @@ import kotlinx.coroutines.launch
 class MainActivity : ComponentActivity() {
     private val sessionCollection = MutableStateFlow(DeviceSessionCollection())
     private val runtimeState = MutableStateFlow(DashboardRuntimeState())
-    private val settings = MutableStateFlow(ModuleSettings())
+    private val settings get() = (application as HyperEarsApplication).settings
     private val autoCheckUpdates = MutableStateFlow(true)
     private val rootAvailable = MutableStateFlow<Boolean?>(null)
     private val rootActionState = MutableStateFlow<RootActionState>(RootActionState.Idle)
@@ -70,7 +69,6 @@ class MainActivity : ComponentActivity() {
     }
     private val uiPreferencesStore by lazy { UiPreferencesStore(this) }
     private val dashboardRefreshedSessionTokens = mutableSetOf<String>()
-    private var remotePreferences: SharedPreferences? = null
     private var activityStarted = false
     private var dashboardVisible = false
 
@@ -96,19 +94,6 @@ class MainActivity : ComponentActivity() {
                 if (result.success) "日志已导出" else "日志导出失败",
                 Toast.LENGTH_SHORT,
             ).show()
-        }
-    }
-
-    private val preferenceChangeListener =
-        SharedPreferences.OnSharedPreferenceChangeListener { preferences, _ ->
-            runOnUiThread {
-                settings.value = ModuleSettingsStore.read(preferences)
-            }
-        }
-
-    private val modulePreferencesListener = object : HyperEarsApplication.PreferencesListener {
-        override fun onPreferencesChanged(preferences: SharedPreferences?) {
-            runOnUiThread { bindRemotePreferences(preferences) }
         }
     }
 
@@ -168,7 +153,6 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        settings.value = ModuleSettingsStore.readLocal(this)
         autoCheckUpdates.value = updateCheckPreferences.automaticChecksEnabled
         registerReceiver(
             receiver,
@@ -263,7 +247,6 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         activityStarted = true
-        (application as HyperEarsApplication).addPreferencesListener(modulePreferencesListener)
         runtimeState.value = DashboardRuntimeState()
         requestRuntimeState()
         if (dashboardVisible) beginDashboardRefresh()
@@ -271,7 +254,6 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
-        detachRemotePreferences()
         runCatching { unregisterReceiver(receiver) }
         activityScope.cancel()
         super.onDestroy()
@@ -364,41 +346,21 @@ class MainActivity : ComponentActivity() {
     private fun updateSettings(updated: ModuleSettings) {
         val previous = settings.value
         if (previous == updated) return
-        val preferences = remotePreferences
-        if (preferences == null) {
-            if (!ModuleSettingsStore.writeLocal(this, updated, pendingRemoteWrite = true)) return
-            settings.value = updated
-            recordSettingsChange(previous, updated)
-            return
+        when ((application as HyperEarsApplication).saveSettings(updated)) {
+            SettingsCommit.LOCAL_ERROR -> {
+                Toast.makeText(this, "设置未能完整保存，请重试", Toast.LENGTH_SHORT).show()
+                return
+            }
+            SettingsCommit.PENDING -> Toast.makeText(this, "已保存在本机，连接 LSPosed 后同步", Toast.LENGTH_SHORT).show()
+            SettingsCommit.SYNCED -> Unit
         }
-        if (!ModuleSettingsStore.write(preferences, updated)) return
-        ModuleSettingsStore.writeLocal(this, updated, pendingRemoteWrite = false)
-        settings.value = updated
         recordSettingsChange(previous, updated)
     }
 
     override fun onStop() {
         activityStarted = false
         dashboardRefreshedSessionTokens.clear()
-        (application as HyperEarsApplication).removePreferencesListener(modulePreferencesListener)
         super.onStop()
-    }
-
-    private fun bindRemotePreferences(preferences: SharedPreferences?) {
-        if (remotePreferences === preferences) return
-        detachRemotePreferences()
-        remotePreferences = preferences
-        if (preferences == null) {
-            settings.value = ModuleSettingsStore.readLocal(this)
-            return
-        }
-        settings.value = ModuleSettingsStore.synchronizeRemote(this, preferences)
-        preferences.registerOnSharedPreferenceChangeListener(preferenceChangeListener)
-    }
-
-    private fun detachRemotePreferences() {
-        remotePreferences?.unregisterOnSharedPreferenceChangeListener(preferenceChangeListener)
-        remotePreferences = null
     }
 
     private fun runRootAction(action: RootAction) {

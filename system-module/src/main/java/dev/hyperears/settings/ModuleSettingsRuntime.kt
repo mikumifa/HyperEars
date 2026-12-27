@@ -19,9 +19,9 @@ internal object ModuleSettingsRuntime {
 
     @Volatile
     private var preferences: SharedPreferences? = null
-
-    @Volatile
-    private var preferenceListener: SharedPreferences.OnSharedPreferenceChangeListener? = null
+    private val preferenceListener = SharedPreferences.OnSharedPreferenceChangeListener { source, _ ->
+        refresh(source)
+    }
 
     val current: ModuleSettings
         get() = settings
@@ -29,15 +29,11 @@ internal object ModuleSettingsRuntime {
     fun bind(remotePreferences: SharedPreferences) {
         synchronized(lock) {
             if (preferences === remotePreferences) return
-            preferenceListener?.let { previous ->
-                preferences?.unregisterOnSharedPreferenceChangeListener(previous)
-            }
+            preferences?.unregisterOnSharedPreferenceChangeListener(preferenceListener)
+            remotePreferences.registerOnSharedPreferenceChangeListener(preferenceListener)
             preferences = remotePreferences
-            preferenceListener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
-                publish(ModuleSettingsStore.read(remotePreferences))
-            }.also(remotePreferences::registerOnSharedPreferenceChangeListener)
         }
-        publish(ModuleSettingsStore.read(remotePreferences))
+        refresh(remotePreferences)
     }
 
     fun observe(listener: (ModuleSettings) -> Unit): Closeable {
@@ -46,8 +42,14 @@ internal object ModuleSettingsRuntime {
         return Closeable { listeners -= listener }
     }
 
-    private fun publish(updated: ModuleSettings) {
-        settings = updated
+    private fun refresh(source: SharedPreferences) {
+        val updated = synchronized(lock) {
+            if (preferences !== source) return
+            val next = ModuleSettingsStore.read(source)
+            if (next == settings) return
+            settings = next
+            next
+        }
         listeners.forEach { listener -> runCatching { listener(updated) } }
     }
 }
