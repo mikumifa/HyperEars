@@ -5,7 +5,7 @@ const res = "system-module/src/main/res";
 const name = "headset_huawei_freelace_pro_2";
 // Keep light inside the black island and leave room for the thin neckband on both sides.
 const background = "color=black:s=396x396:r=60,format=yuv444p," +
-  "geq=lum='16+174*pow(max(0,1-((X-198)^2+(Y-198)^2)/39000),0.7)':cb=128:cr=128[bg]";
+  "geq=lum='16+44*pow(max(0,1-((X-198)^2+(Y-198)^2)/39000),0.7)':cb=128:cr=128[bg]";
 const motion = "[0:v]format=rgba,rotate='-0.14*pow(1-t,3)':c=none," +
   "scale=w='trunc(452-138*exp(-5*t)*cos(6*t))':h=-1:eval=frame[product]";
 const composite = "[bg][product]overlay=x='(W-w)/2':y='(H-h)/2':format=yuv444," +

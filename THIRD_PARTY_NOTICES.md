@@ -208,7 +208,8 @@ SonyHeadphonesClient 的 MIT 许可文本由其固定提交中的 `LICENSE` 提�
 ## Huawei FreeLace Pro 2 product image
 
 华为智慧音频 2.0.8.343（`com.huawei.smartaudio`）的 FreeLace Pro 2 型号资源
-`00014D_04/iv_device_logo.png` 是黑色整机透明图，尺寸 1008 × 1008。
+`00014D_04/mediacontroller_icon.png` 是雅川青整机透明图，尺寸 1008 × 1008。
+4.1.0+pro5.14 曾使用同一目录中的 `iv_device_logo.png`，该文件显示黑色耳机。
 `headset_huawei_freelace_pro_2.png` 保留原图，
 `headset_huawei_freelace_pro_2_connect.mp4` 由本项目用该图渲染，无音轨。
 未分发原应用或资源压缩包。图像权利归华为或对应权利人所有，项目的代码许可证不适用于该图。

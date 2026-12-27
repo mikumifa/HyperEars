@@ -15,8 +15,10 @@
 本分支的 INZONE H9 II 和 WH-1000XM6 使用[专用产品图](../THIRD_PARTY_NOTICES.md#sony-product-images)，
 华为 FreeClip 2 使用智慧音频的[锖色产品图](../THIRD_PARTY_NOTICES.md#huawei-freeclip-2-product-images)。
 FreeBuds Pro 5 使用[白色产品图](../THIRD_PARTY_NOTICES.md#huawei-freebuds-pro-5-product-images)。
-FreeLace Pro 2 的[黑色整机图](../THIRD_PARTY_NOTICES.md#huawei-freelace-pro-2-product-image)
-用于看板、MiLink、蓝牙详情和弹窗，详情只提供单张主图。安装带 libx264 的 FFmpeg 后，
+FreeLace Pro 2 的[雅川青整机图](../THIRD_PARTY_NOTICES.md#huawei-freelace-pro-2-product-image)
+用于看板、MiLink、蓝牙详情和弹窗，详情只提供单张主图。该型号固定使用雅川青，不自动判断实物配色。
+智慧音频把 `00014D_04` 标为绿色，但目录中的 `iv_device_logo.png` 仍为黑色。使用同目录的
+`mediacontroller_icon.png`，保留原图透明边缘。安装带 libx264 的 FFmpeg 后，
 在仓库根目录执行 `node tools/render-freelace-hint.mjs` 可重新生成 132 × 132 的静音连接动画。
 其他型号仍使用上述默认映射。`HeadsetArtworkTest` 遍历完整
 `EarbudAdapterRegistry.adapters` 验证覆盖。型号目录仍以[兼容性表](compatibility.md)为准；
